@@ -15,10 +15,10 @@
 - [x] 经典 UI 界面复刻（背景、按钮、下拉框布局）
 - [x] 扫描并选择 `.minecraft/versions` 中的本地版本
 - [x] 启动原版、Forge、Fabric 等已安装版本
-- [x] 版本隔离（`versions/<版本名>` 作为独立游戏目录）
+- [x] 版本隔离（可在设置中开启，使用 `versions/<版本名>` 作为独立游戏目录）
 - [x] 依赖库自动补全、SHA-1 校验
 - [x] LWJGL 原生库按版本解压，生成独立的 `natives` 目录
-- [x] Java 路径检测与版本兼容提示、内存分配
+- [x] Java 路径检测、已声明版本的兼容提示、内存分配
 - [x] LittleSkin Yggdrasil 登录（email/账号 + 密码，兼容多角色自动绑定首个角色）
 - [x] authlib-injector 自动下载、SHA-256 校验和镜像回退
 - [x] 启动时自动从 LittleSkin 角色档案加载皮肤（由 authlib-injector 完成）
@@ -43,20 +43,24 @@ dotnet build MCLauncher.vbproj -c Release
 
 生成目录：`bin/Release/net10.0-windows/`。也可以直接打开 `MCLauncher.slnx`。
 
+运行生成的 exe 需要安装 [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
+
 ## 🎮 使用说明
 
 1. 将已有 Minecraft 版本放入 `%APPDATA%\.minecraft\versions\<版本名>\`，并确保 `assets` 已存在。
-2. 启动 `MCLauncher.exe`，选择版本。
-3. 首次启动会要求登录 LittleSkin。登录成功后令牌会加密保存，后续启动会自动校验/刷新。
+2. 启动 `MCLauncher.exe`，选择版本并点击启动。
+3. 首次启动游戏时会要求登录 LittleSkin。登录成功后令牌会加密保存，后续启动会自动校验/刷新。
 4. Java 需要与游戏版本匹配：
    - 1.7.10 / 1.8.9 / 1.12.2：Java 8
    - 1.17 – 1.20.4：Java 17
    - 1.20.5+：Java 21（26.x 使用 Java 25）
-5. 如果 Java 不匹配，启动器会提示需要更换 Java，而不是直接启动后崩溃。
+5. 当版本 JSON 声明了 `javaVersion` 时，Java 不匹配会提示更换；64 位系统请使用 64 位 Java。
 
 当前版本只启动**已安装**的版本。版本下载和资源文件完整性补全不在本次基础功能范围内；启动时会自动下载缺失的依赖库、natives 和资源索引。
 
-LittleSkin 外置登录依赖 authlib-injector，当前已测试 1.7.10 及以上版本；1.7.2 及更早版本尚未适配旧版虚拟资源目录，请使用官方登录或其他启动器。
+LittleSkin 外置登录依赖 authlib-injector；已在本机 1.7.10 Forge 和 1.20.4 Fabric 环境验证启动链路。1.7.2 及更早版本尚未适配旧版虚拟资源目录，启动器会明确提示不支持，请使用其他启动器或等待后续适配。
+
+同一时间只启动一个游戏进程；需要再次启动时请先退出当前游戏。
 
 ## 🔐 账号与隐私
 

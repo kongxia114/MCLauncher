@@ -205,6 +205,7 @@ Public Class Form1
 
     Private Async Sub LaunchSelectedVersionAsync(versionId As String)
         Dim originalText As String = btnLaunch.Text
+        Dim launched As Boolean = False
         Try
             btnLaunch.Enabled = False
             btnLaunch.Text = "启动中..."
@@ -215,6 +216,7 @@ Public Class Form1
             Dim progress As New Progress(Of String)(Sub(message) lblFooter.Text = message)
             Await LauncherApi.Backend.LaunchAsync(versionId, progress)
             lblFooter.Text = "Minecraft " & versionId & " 已启动"
+            launched = True
         Catch ex As AuthenticationRequiredException
             MessageBox.Show(Me, ex.Message, "启动游戏", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         Catch ex As Exception
@@ -224,7 +226,7 @@ Public Class Form1
             If Not IsDisposed Then
                 btnLaunch.Enabled = True
                 btnLaunch.Text = originalText
-                UpdateFooter()
+                If Not launched Then UpdateFooter()
             End If
         End Try
     End Sub
@@ -233,13 +235,31 @@ Public Class Form1
         If LauncherApi.CurrentAccount Is Nothing Then LauncherApi.RestoreAccount()
         Dim account = LauncherApi.CurrentAccount
         If account IsNot Nothing AndAlso account.IsValid Then
-            If Await LauncherApi.Auth.ValidateAsync(account) Then Return True
+            Try
+                If Await LauncherApi.Auth.ValidateAsync(account) Then Return True
+            Catch ex As LittleSkinException
+                MessageBox.Show(Me, ex.Message & vbCrLf & "已保留本地登录信息，请检查网络后重试。",
+                                "LittleSkin", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return False
+            End Try
+
             Try
                 Dim refreshed = Await LauncherApi.Auth.RefreshAsync(account)
                 LauncherApi.SetAccount(refreshed)
                 Return True
-            Catch
-                LauncherApi.SignOut()
+            Catch ex As LittleSkinException
+                If ex.StatusCode = Net.HttpStatusCode.Unauthorized OrElse
+                   ex.StatusCode = Net.HttpStatusCode.Forbidden Then
+                    LauncherApi.SignOut()
+                Else
+                    MessageBox.Show(Me, ex.Message & vbCrLf & "已保留本地登录信息，请检查网络后重试。",
+                                    "LittleSkin", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    Return False
+                End If
+            Catch ex As Exception
+                MessageBox.Show(Me, "刷新 LittleSkin 登录状态失败：" & ex.Message, "LittleSkin",
+                                MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return False
             End Try
         End If
 

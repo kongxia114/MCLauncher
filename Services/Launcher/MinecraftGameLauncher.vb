@@ -32,6 +32,9 @@ Friend Class MinecraftGameLauncher
 
     Public Async Function LaunchAsync(versionId As String, progress As IProgress(Of String)) As Task Implements IGameLauncher.LaunchAsync
         If progress Is Nothing Then progress = New Progress(Of String)()
+        If LauncherApi.HasRunningGame() Then
+            Throw New InvalidOperationException("已有 Minecraft 进程正在运行，请退出当前游戏后再启动。")
+        End If
         Dim account As LittleSkinAccount = LauncherApi.CurrentAccount
         If account Is Nothing OrElse Not account.IsValid Then
             Throw New AuthenticationRequiredException("请先登录 LittleSkin 账号。")
@@ -46,13 +49,19 @@ Friend Class MinecraftGameLauncher
         Directory.CreateDirectory(gameDirectory)
 
         Dim javaPath As String = ResolveJava(settings.JavaPath)
-        Dim actualJavaMajor As Integer = JavaRuntimeProbe.GetMajorVersion(javaPath)
-        If version.JavaMajorDeclared AndAlso Not JavaRuntimeProbe.IsCompatible(version.JavaMajorVersion, actualJavaMajor) Then
+        Dim javaInfo As JavaRuntimeInfo = Await JavaRuntimeProbe.ProbeAsync(javaPath).ConfigureAwait(False)
+        If Environment.Is64BitOperatingSystem AndAlso javaInfo.Bitness = 32 Then
+            Throw New InvalidOperationException("当前选择的是 32 位 Java，而系统为 64 位。请改用 64 位 Java，否则 LWJGL 原生库无法加载。")
+        End If
+        If version.JavaMajorDeclared AndAlso Not JavaRuntimeProbe.IsCompatible(version.JavaMajorVersion, javaInfo.MajorVersion) Then
             Throw New InvalidOperationException("版本 " & versionId & " 需要 Java " & version.JavaMajorVersion &
-                                                "，当前选择的是 Java " & actualJavaMajor &
+                                                "，当前选择的是 Java " & javaInfo.MajorVersion &
                                                 "。请在设置中更换对应的 Java。")
         End If
-        If actualJavaMajor > 0 Then progress.Report("使用 Java " & actualJavaMajor)
+        If javaInfo.MajorVersion > 0 Then
+            progress.Report("使用 Java " & javaInfo.MajorVersion &
+                            If(javaInfo.Bitness > 0, "（" & javaInfo.Bitness & " 位）", ""))
+        End If
         Dim authlib As AuthlibInjection = Await AuthlibInjectorProvider.EnsureAsync(progress).ConfigureAwait(False)
 
         ' authlib-injector 会用 LittleSkin profile 的 textures 自动加载角色皮肤。
@@ -74,7 +83,7 @@ Friend Class MinecraftGameLauncher
         End If
         Dim classPath As String = String.Join(Path.PathSeparator.ToString(), classPathItems)
 
-        Dim memoryMb As Integer = EffectiveMemoryMb(settings)
+        Dim memoryMb As Integer = EffectiveMemoryMb(settings, javaInfo.Bitness)
         Dim command As LaunchCommand = LaunchArguments.Build(version, account, memoryMb, gameDirectory,
                                                              assets.AssetsDirectory, assets.AssetIndexId,
                                                              classPath, libraries.NativesDirectory,
@@ -132,14 +141,15 @@ Friend Class MinecraftGameLauncher
         Return inheritedJar
     End Function
 
-    Private Shared Function EffectiveMemoryMb(settings As LauncherSettings) As Integer
-        If Not settings.AutoMemory Then Return Math.Min(65536, Math.Max(512, settings.MemoryMb))
+    Private Shared Function EffectiveMemoryMb(settings As LauncherSettings, javaBitness As Integer) As Integer
+        Dim maximum As Integer = If(javaBitness = 32, 1200, 65536)
+        If Not settings.AutoMemory Then Return Math.Min(maximum, Math.Max(512, settings.MemoryMb))
         Try
             Dim totalMb As Long = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes \ (1024L * 1024L)
             Dim automatic As Integer = CInt(Math.Min(8192L, Math.Max(1024L, totalMb \ 4L)))
-            Return automatic
+            Return Math.Min(maximum, Math.Max(512, automatic))
         Catch
-            Return Math.Min(65536, Math.Max(512, settings.MemoryMb))
+            Return Math.Min(maximum, Math.Max(512, settings.MemoryMb))
         End Try
     End Function
 
@@ -192,11 +202,11 @@ Friend Class MinecraftGameLauncher
         Dim gate As New Object()
         AddHandler process.OutputDataReceived,
             Sub(sender, e)
-                If e.Data IsNot Nothing Then AppendGameLog(writer, gate, e.Data)
+                If e.Data IsNot Nothing Then AppendGameLog(writer, gate, RedactLogLine(e.Data, account.AccessToken))
             End Sub
         AddHandler process.ErrorDataReceived,
             Sub(sender, e)
-                If e.Data IsNot Nothing Then AppendGameLog(writer, gate, e.Data)
+                If e.Data IsNot Nothing Then AppendGameLog(writer, gate, RedactLogLine(e.Data, account.AccessToken))
             End Sub
         AddHandler process.Exited,
             Sub(sender, e)
@@ -234,16 +244,25 @@ Friend Class MinecraftGameLauncher
     Private Shared Function FormatCommand(command As LaunchCommand, accessToken As String) As String
         Dim safe As New List(Of String)()
         For Each argument In command.Arguments
-            If Not String.IsNullOrWhiteSpace(accessToken) AndAlso argument = accessToken Then
-                safe.Add("<access-token>")
-            ElseIf argument.StartsWith("-Dauthlibinjector.yggdrasil.prefetched=", StringComparison.Ordinal) Then
+            Dim safeArgument As String = argument
+            If Not String.IsNullOrWhiteSpace(accessToken) Then
+                safeArgument = safeArgument.Replace(accessToken, "<access-token>")
+            End If
+            If safeArgument.StartsWith("-Dauthlibinjector.yggdrasil.prefetched=", StringComparison.Ordinal) Then
                 safe.Add("-Dauthlibinjector.yggdrasil.prefetched=<metadata>")
-            ElseIf argument.Contains(" ") OrElse argument.Contains("""") Then
-                safe.Add("""" & argument.Replace("""", "\""") & """")
+            ElseIf safeArgument.Contains(" ") OrElse safeArgument.Contains("""") Then
+                safe.Add("""" & safeArgument.Replace("""", "\""") & """")
             Else
-                safe.Add(argument)
+                safe.Add(safeArgument)
             End If
         Next
-        Return """" & command.JavaPath & """ " & String.Join(" ", safe)
+        Dim result As String = """" & command.JavaPath & """ " & String.Join(" ", safe)
+        If Not String.IsNullOrWhiteSpace(accessToken) Then result = result.Replace(accessToken, "<access-token>")
+        Return result
+    End Function
+
+    Private Shared Function RedactLogLine(line As String, accessToken As String) As String
+        If String.IsNullOrWhiteSpace(accessToken) Then Return line
+        Return line.Replace(accessToken, "<access-token>")
     End Function
 End Class

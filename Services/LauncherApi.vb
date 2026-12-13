@@ -8,7 +8,6 @@ Imports System.Windows.Forms
 
 Public Class LauncherSettings
     Public Property GameName As String = "123"
-    Public Property Password As String = ""
     Public Property OnlineLogin As Boolean
     Public Property AutoMemory As Boolean = True
     Public Property MemoryMb As Integer = 1024
@@ -99,14 +98,14 @@ Public NotInheritable Class LauncherApi
         If saved IsNot Nothing AndAlso saved.IsValid Then CurrentAccount = saved
     End Sub
 
-    Public Shared Sub SetAccount(account As LittleSkinAccount)
+    Public Shared Function SetAccount(account As LittleSkinAccount) As Boolean
         CurrentAccount = account
         If account IsNot Nothing AndAlso account.IsValid Then
-            AccountStore.Save(account)
-        Else
-            AccountStore.Clear()
+            Return AccountStore.Save(account)
         End If
-    End Sub
+        AccountStore.Clear()
+        Return True
+    End Function
 
     Public Shared Sub SignOut()
         CurrentAccount = Nothing
@@ -118,6 +117,22 @@ Public NotInheritable Class LauncherApi
             RunningProcesses.Add(process)
         End SyncLock
     End Sub
+
+    Public Shared Function HasRunningGame() As Boolean
+        SyncLock RunningProcessGate
+            For index As Integer = RunningProcesses.Count - 1 To 0 Step -1
+                Dim item = RunningProcesses(index)
+                Dim running As Boolean
+                Try
+                    running = Not item.HasExited
+                Catch
+                    running = False
+                End Try
+                If Not running Then RunningProcesses.RemoveAt(index)
+            Next
+            Return RunningProcesses.Count > 0
+        End SyncLock
+    End Function
 
     Public Shared Sub UnregisterRunningProcess(process As Process)
         SyncLock RunningProcessGate

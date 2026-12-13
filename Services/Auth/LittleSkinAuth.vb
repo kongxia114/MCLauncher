@@ -29,8 +29,15 @@ End Class
 Friend Class LittleSkinException
     Inherits Exception
 
+    Public ReadOnly Property StatusCode As HttpStatusCode?
+
     Public Sub New(message As String)
         MyBase.New(message)
+    End Sub
+
+    Public Sub New(message As String, status As HttpStatusCode)
+        MyBase.New(message)
+        StatusCode = status
     End Sub
 End Class
 
@@ -98,19 +105,27 @@ Public Class LittleSkinAuthService
 
     Public Async Function ValidateAsync(account As LittleSkinAccount) As Task(Of Boolean)
         If account Is Nothing OrElse String.IsNullOrWhiteSpace(account.AccessToken) Then Return False
+        Dim apiRoot As String = If(String.IsNullOrWhiteSpace(account.ApiRoot), DefaultApiRoot, account.ApiRoot)
+        Dim payload = New With {
+            .accessToken = account.AccessToken,
+            .clientToken = account.ClientToken
+        }
         Try
-            Dim payload = New With {
-                .accessToken = account.AccessToken,
-                .clientToken = account.ClientToken
-            }
-            Dim apiRoot As String = If(String.IsNullOrWhiteSpace(account.ApiRoot), DefaultApiRoot, account.ApiRoot)
             Using content As New StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
                 Using response = Await Http.PostAsync(apiRoot.TrimEnd("/"c) & "/authserver/validate", content).ConfigureAwait(False)
-                    Return response.StatusCode = HttpStatusCode.NoContent
+                    If response.StatusCode = HttpStatusCode.NoContent Then Return True
+                    If response.StatusCode = HttpStatusCode.Unauthorized OrElse
+                       response.StatusCode = HttpStatusCode.Forbidden Then Return False
+                    Throw New LittleSkinException("LittleSkin 登录状态校验失败（HTTP " & CInt(response.StatusCode) & "）。",
+                                                  response.StatusCode)
                 End Using
             End Using
-        Catch
-            Return False
+        Catch ex As LittleSkinException
+            Throw
+        Catch ex As TaskCanceledException
+            Throw New LittleSkinException("校验 LittleSkin 登录状态超时，请检查网络后重试。")
+        Catch ex As HttpRequestException
+            Throw New LittleSkinException("无法连接 LittleSkin 校验登录状态：" & ex.Message)
         End Try
     End Function
 
@@ -198,7 +213,7 @@ Public Class LittleSkinAuthService
                 Using response = Await Http.PostAsync(url, content).ConfigureAwait(False)
                     Dim body As String = Await response.Content.ReadAsStringAsync().ConfigureAwait(False)
                     If Not response.IsSuccessStatusCode Then
-                        Throw New LittleSkinException(ReadErrorMessage(body, response.StatusCode))
+                        Throw New LittleSkinException(ReadErrorMessage(body, response.StatusCode), response.StatusCode)
                     End If
                     If String.IsNullOrWhiteSpace(body) Then
                         Throw New LittleSkinException("LittleSkin 返回了空响应。")
@@ -314,17 +329,19 @@ Friend NotInheritable Class AccountStore
         End Try
     End Function
 
-    Public Shared Sub Save(account As LittleSkinAccount)
-        If account Is Nothing Then Return
+    Public Shared Function Save(account As LittleSkinAccount) As Boolean
+        If account Is Nothing Then Return False
         Try
             IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(StorePath))
             Dim json As String = JsonSerializer.Serialize(account)
             Dim encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(json), Entropy, DataProtectionScope.CurrentUser)
             IO.File.WriteAllBytes(StorePath, encrypted)
+            Return True
         Catch
-            ' 加密存储不可用时仍允许本次登录，不写明文凭据。
+            ' 加密存储不可用时仍允许本次登录，但不写明文凭据。
+            Return False
         End Try
-    End Sub
+    End Function
 
     Public Shared Sub Clear()
         Try

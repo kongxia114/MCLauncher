@@ -139,8 +139,12 @@ Public Class LittleSkinLoginForm
         Try
             Dim account = Await LauncherApi.Auth.AuthenticateAsync(txtAccount.Text, txtPassword.Text)
             If IsDisposed Then Return
-            LauncherApi.SetAccount(account)
+            Dim persisted As Boolean = LauncherApi.SetAccount(account)
             txtPassword.Clear()
+            If Not persisted Then
+                MessageBox.Show(Me, "登录成功，但无法将登录信息保存到本机。本次运行仍可使用，下次启动需要重新登录。",
+                                "LittleSkin", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            End If
             ShowStatus("登录成功，角色：" & account.Name, False)
             DialogResult = DialogResult.OK
             Close()

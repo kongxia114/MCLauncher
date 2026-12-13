@@ -26,6 +26,10 @@ Friend NotInheritable Class AssetManager
         If Not String.IsNullOrWhiteSpace(assetIndexId) AndAlso Not IsSafeFileComponent(assetIndexId) Then
             Throw New InvalidOperationException("版本 JSON 包含非法的资源索引名称。")
         End If
+        If String.Equals(assetIndexId, "legacy", StringComparison.OrdinalIgnoreCase) OrElse
+           String.Equals(assetIndexId, "pre-1.6", StringComparison.OrdinalIgnoreCase) Then
+            Throw New InvalidOperationException("当前启动核心尚未适配 1.7.2 及更早版本的虚拟资源目录，暂不支持启动该版本。")
+        End If
         Dim indexPath As String = ""
         If Not String.IsNullOrWhiteSpace(assetIndexId) Then
             indexPath = Path.Combine(indexesDir, assetIndexId & ".json")

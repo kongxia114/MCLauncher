@@ -79,7 +79,11 @@ Friend NotInheritable Class VersionResolver
             If result.AssetIndex Is Nothing Then
                 Dim assetIndex As JsonElement
                 If root.ValueKind = JsonValueKind.Object AndAlso root.TryGetProperty("assetIndex", assetIndex) Then
-                    result.AssetIndex = ReadAssetIndex(assetIndex)
+                    Dim parsedIndex = ReadAssetIndex(assetIndex)
+                    If parsedIndex IsNot Nothing AndAlso
+                       (Not String.IsNullOrWhiteSpace(parsedIndex.Id) OrElse Not String.IsNullOrWhiteSpace(parsedIndex.Url)) Then
+                        result.AssetIndex = parsedIndex
+                    End If
                 End If
             End If
 
@@ -130,7 +134,6 @@ Friend NotInheritable Class VersionResolver
         result.JarId = If(Not String.IsNullOrWhiteSpace(explicitJarId), explicitJarId,
                           If(Not String.IsNullOrWhiteSpace(jarOwnerId), jarOwnerId, versionId))
         If String.IsNullOrWhiteSpace(result.MainClass) Then Throw New InvalidOperationException("版本 JSON 缺少 mainClass。")
-        If result.JavaMajorVersion = 0 Then result.JavaMajorVersion = InferJavaMajor(versionId)
 
         ' 合并顺序保持父版本在前、子版本在后；LibraryResolver 会在规则求值后按坐标取最后一个版本。
         For Each entry In entries.AsEnumerable().Reverse()
@@ -358,23 +361,6 @@ Friend NotInheritable Class VersionResolver
         If String.IsNullOrWhiteSpace(relativePath) Then Return ""
         Dim root As String = If(String.IsNullOrWhiteSpace(baseUrl), "https://libraries.minecraft.net/", baseUrl)
         Return root.TrimEnd("/"c) & "/" & relativePath.TrimStart("/"c)
-    End Function
-
-    Private Shared Function InferJavaMajor(versionId As String) As Integer
-        Dim match = Text.RegularExpressions.Regex.Match(versionId, "(\d+)\.(\d+)(?:\.(\d+))?")
-        If Not match.Success Then Return 8
-        Dim major As Integer = Integer.Parse(match.Groups(1).Value, CultureInfo.InvariantCulture)
-        Dim minor As Integer = Integer.Parse(match.Groups(2).Value, CultureInfo.InvariantCulture)
-        Dim patch As Integer = 0
-        If match.Groups(3).Success Then Integer.TryParse(match.Groups(3).Value, patch)
-        If major > 1 Then
-            If major >= 26 Then Return 25
-            Return 21
-        End If
-        If minor >= 21 Then Return 21
-        If minor = 20 AndAlso patch >= 5 Then Return 21
-        If minor >= 17 Then Return 17
-        Return 8
     End Function
 
     Private Shared Function GetString(element As JsonElement, propertyName As String) As String

@@ -302,7 +302,6 @@ Public Class SettingsForm
 
         Dim s As New LauncherSettings With {
             .GameName = txtName.Text.Trim(),
-            .Password = "",
             .OnlineLogin = LauncherApi.CurrentAccount IsNot Nothing,
             .AutoMemory = rbAutoMemory.Checked,
             .MemoryMb = memory,

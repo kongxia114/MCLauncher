@@ -1,3 +1,4 @@
+Imports System.Collections.Generic
 Imports System.IO
 Imports System.Net
 Imports System.Net.Http
@@ -6,6 +7,8 @@ Imports System.Threading.Tasks
 
 Friend NotInheritable Class DownloadHelper
     Private Shared ReadOnly Http As HttpClient = CreateClient()
+    Private Shared ReadOnly VerifiedFiles As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+    Private Shared ReadOnly VerifiedGate As New Object()
 
     Private Sub New()
     End Sub
@@ -24,9 +27,19 @@ Friend NotInheritable Class DownloadHelper
                                                  size As Long, progress As IProgress(Of String),
                                                  description As String) As Task
         If File.Exists(destination) Then
-            If size > 0 AndAlso New FileInfo(destination).Length = size Then Return
-            If String.IsNullOrWhiteSpace(expectedSha1) Then Return
-            If String.Equals(HashSha1(destination), expectedSha1, StringComparison.OrdinalIgnoreCase) Then Return
+            If String.IsNullOrWhiteSpace(expectedSha1) Then
+                If size <= 0 OrElse New FileInfo(destination).Length = size Then Return
+            Else
+                SyncLock VerifiedGate
+                    If VerifiedFiles.Contains(destination) Then Return
+                End SyncLock
+                If String.Equals(HashSha1(destination), expectedSha1, StringComparison.OrdinalIgnoreCase) Then
+                    SyncLock VerifiedGate
+                        VerifiedFiles.Add(destination)
+                    End SyncLock
+                    Return
+                End If
+            End If
         End If
 
         If String.IsNullOrWhiteSpace(url) Then
@@ -62,6 +75,9 @@ Friend NotInheritable Class DownloadHelper
 
                 If File.Exists(destination) Then File.Delete(destination)
                 File.Move(temporary, destination)
+                SyncLock VerifiedGate
+                    VerifiedFiles.Add(destination)
+                End SyncLock
                 Return
             Catch ex As Exception
                 lastError = ex

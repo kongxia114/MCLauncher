@@ -47,7 +47,7 @@ Friend NotInheritable Class AuthlibInjectorProvider
         Dim jarPath As String
         If metadata IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(metadata.DownloadUrl) Then
             Dim fileName As String = Path.GetFileName(New Uri(metadata.DownloadUrl).LocalPath)
-            If String.IsNullOrWhiteSpace(fileName) Then fileName = "authlib-injector-" & metadata.Version & ".jar"
+            If Not IsSafeFileName(fileName) Then fileName = "authlib-injector-" & SafeVersion(metadata.Version) & ".jar"
             jarPath = Path.Combine(CacheDirectory, fileName)
             If Not File.Exists(jarPath) OrElse
                (Not String.IsNullOrWhiteSpace(metadata.Sha256) AndAlso
@@ -177,6 +177,22 @@ Friend NotInheritable Class AuthlibInjectorProvider
         If element.ValueKind = JsonValueKind.Object AndAlso element.TryGetProperty(propertyName, value) AndAlso
            value.ValueKind = JsonValueKind.String Then Return value.GetString()
         Return ""
+    End Function
+
+    Private Shared Function IsSafeFileName(value As String) As Boolean
+        If String.IsNullOrWhiteSpace(value) OrElse value = "." OrElse value = ".." Then Return False
+        If value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 OrElse value.Contains("\") OrElse value.Contains("/") Then
+            Return False
+        End If
+        Return True
+    End Function
+
+    Private Shared Function SafeVersion(value As String) As String
+        If String.IsNullOrWhiteSpace(value) Then Return "latest"
+        For Each ch In value
+            If Not (Char.IsDigit(ch) OrElse ch = "."c OrElse ch = "-"c) Then Return "latest"
+        Next
+        Return value
     End Function
 
     Private Class Metadata
