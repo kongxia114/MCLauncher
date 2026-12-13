@@ -1,6 +1,7 @@
 Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.Globalization
+Imports System.IO
 Imports System.Linq
 Imports System.Net.Http
 Imports System.Text.Json
@@ -14,25 +15,25 @@ Public Class UpdateForm
     Private Const BmclManifestUrl As String = "https://bmclapi2.bangbang93.com/mc/game/version_manifest.json"
     Private Const MaxVersionsToShow As Integer = 80
 
-    Private rbSimple As RadioButton
-    Private rbVanilla As RadioButton
-    Private rbForge As RadioButton
-    Private rbForgeOptiFine As RadioButton
-    Private cmbVersion As ComboBox
     Private lstVersions As ListView
     Private lvCategories As ListView
     Private lblLoading As Label
-    Private lblPlaceholder As Label
     Private lblPageTitle As Label
     Private lblSourceStatus As Label
     Private btnRefresh As GlassButton
-    Private panelVersionActions As GlassPanel
+    Private txtModrinthSearch As TextBox
+    Private btnModrinthSearch As GlassButton
+    Private btnDownloadSelected As GlassButton
+    Private lstModrinth As ListView
+    Private lblModrinthStatus As Label
 
     Private ReadOnly categoryItems As New Dictionary(Of String, ListViewItem)(StringComparer.Ordinal)
     Private activeCategory As String = "version"
     Private updatingCategory As Boolean
-    Private masterVersionList As New List(Of VersionEntry)
     Private loaded As Boolean
+    Private searching As Boolean
+    Private downloading As Boolean
+    Private searchRequestId As Integer
     Private Shared ReadOnly Http As New HttpClient()
 
     Private Class VersionEntry
@@ -50,11 +51,10 @@ Public Class UpdateForm
 
     Private Sub BuildUi()
         BuildSidebar()
-        BuildHeader()
+        BuildVersionHeader()
         BuildVersionList()
-        BuildVersionActions()
-        BuildFooter()
-        SwitchCategory("version", False)
+        BuildModrinthControls()
+        SwitchCategory("version")
     End Sub
 
     Private Sub BuildSidebar()
@@ -87,13 +87,13 @@ Public Class UpdateForm
         Controls.Add(lvCategories)
 
         Dim note As New Label With {
-            .Text = "更多下载内容后续接入",
+            .Text = "社区资源来自 Modrinth，仅显示文字信息",
             .AutoSize = False,
             .Font = UiDraw.UIFont(8.0F),
             .ForeColor = Color.FromArgb(84, 103, 117),
             .BackColor = Color.Transparent,
             .Location = New Point(18, 308),
-            .Size = New Size(150, 32),
+            .Size = New Size(150, 48),
             .TextAlign = ContentAlignment.TopLeft
         }
         Controls.Add(note)
@@ -105,7 +105,7 @@ Public Class UpdateForm
         categoryItems(key) = item
     End Sub
 
-    Private Sub BuildHeader()
+    Private Sub BuildVersionHeader()
         lblPageTitle = New Label With {
             .Text = "Minecraft 版本列表",
             .AutoSize = True,
@@ -153,16 +153,15 @@ Public Class UpdateForm
             .HeaderStyle = ColumnHeaderStyle.Nonclickable,
             .Font = UiDraw.UIFont(9.0F),
             .Location = New Point(182, 94),
-            .Size = New Size(680, 290),
+            .Size = New Size(680, 386),
             .BorderStyle = BorderStyle.FixedSingle,
             .BackColor = Color.FromArgb(250, 252, 253),
             .ForeColor = Color.FromArgb(44, 58, 70)
         }
-        lstVersions.Columns.Add("版本", 90)
-        lstVersions.Columns.Add("名称", 210)
-        lstVersions.Columns.Add("更新时间", 110)
-        lstVersions.Columns.Add("简介", 250)
-        AddHandler lstVersions.SelectedIndexChanged, AddressOf VersionSelected
+        lstVersions.Columns.Add("版本", 100)
+        lstVersions.Columns.Add("名称", 220)
+        lstVersions.Columns.Add("更新时间", 120)
+        lstVersions.Columns.Add("简介", 230)
         Controls.Add(lstVersions)
 
         lblLoading = New Label With {
@@ -173,88 +172,106 @@ Public Class UpdateForm
             .ForeColor = Color.FromArgb(58, 80, 98),
             .BackColor = Color.Transparent,
             .Location = New Point(182, 94),
-            .Size = New Size(680, 290),
+            .Size = New Size(680, 386),
             .Visible = True
         }
         Controls.Add(lblLoading)
-
-        lblPlaceholder = New Label With {
-            .Text = "该分类将在后续版本接入",
-            .AutoSize = False,
-            .TextAlign = ContentAlignment.MiddleCenter,
-            .Font = UiDraw.UIFont(10.0F),
-            .ForeColor = Color.FromArgb(72, 92, 108),
-            .BackColor = Color.Transparent,
-            .Location = New Point(182, 94),
-            .Size = New Size(680, 290),
-            .Visible = False
-        }
-        Controls.Add(lblPlaceholder)
     End Sub
 
-    Private Sub BuildVersionActions()
-        panelVersionActions = New GlassPanel With {
-            .Location = New Point(182, 398),
-            .Size = New Size(680, 78),
-            .FillColor = Color.FromArgb(214, 255, 255, 255),
-            .BorderColor = Color.FromArgb(120, 255, 255, 255),
-            .CornerRadius = 5
-        }
-        Controls.Add(panelVersionActions)
-
-        rbSimple = AddRadio(panelVersionActions, "简单整合", 8, 22, True)
-        rbVanilla = AddRadio(panelVersionActions, "官方原版", 92, 22, False)
-        rbForge = AddRadio(panelVersionActions, "Forge", 175, 22, False)
-        rbForgeOptiFine = AddRadio(panelVersionActions, "Forge+OptiFine", 248, 22, False)
-
-        cmbVersion = New ComboBox With {
-            .DropDownStyle = ComboBoxStyle.DropDownList,
-            .FlatStyle = FlatStyle.Flat,
+    Private Sub BuildModrinthControls()
+        txtModrinthSearch = New TextBox With {
             .Font = UiDraw.UIFont(9.0F),
-            .Location = New Point(350, 17),
-            .Size = New Size(90, 25)
+            .Location = New Point(182, 59),
+            .Size = New Size(400, 25),
+            .BorderStyle = BorderStyle.FixedSingle
         }
-        panelVersionActions.Controls.Add(cmbVersion)
+        AddHandler txtModrinthSearch.KeyDown, AddressOf SearchBoxKeyDown
+        Controls.Add(txtModrinthSearch)
 
-        Dim btnSounds As GlassButton = AddButton(panelVersionActions, "补全文件", 450, 15, 90)
-        Dim btnUpdate As GlassButton = AddButton(panelVersionActions, "下载游戏", 548, 15, 90, True)
-        AddHandler btnSounds.Click, Sub(sender, e) LauncherApi.Backend.UpdateSounds()
-        AddHandler btnUpdate.Click, AddressOf UpdateGame
-    End Sub
+        btnModrinthSearch = AddButton("搜索", 592, 57, 80)
+        AddHandler btnModrinthSearch.Click, AddressOf ModrinthSearchClicked
+        btnDownloadSelected = AddButton("下载选中", 680, 57, 110)
+        AddHandler btnDownloadSelected.Click, AddressOf DownloadSelectedModrinth
 
-    Private Sub BuildFooter()
-        Dim footer As New Label With {
-            .Text = "版本列表会自动在 Mojang 与 BMCLAPI 之间选择可用源；模组版本安装方式后续接入。",
+        lblModrinthStatus = New Label With {
+            .Text = "来源：Modrinth · 输入关键词搜索，双击条目可下载",
             .AutoSize = False,
-            .Font = UiDraw.UIFont(8.0F),
-            .ForeColor = Color.FromArgb(84, 101, 115),
+            .Font = UiDraw.UIFont(8.2F),
+            .ForeColor = Color.FromArgb(82, 101, 116),
             .BackColor = Color.Transparent,
-            .Location = New Point(182, 482),
-            .Size = New Size(680, 16),
+            .Location = New Point(182, 90),
+            .Size = New Size(680, 18),
             .AutoEllipsis = True
         }
-        Controls.Add(footer)
+        Controls.Add(lblModrinthStatus)
+
+        lstModrinth = New ListView With {
+            .View = View.Details,
+            .FullRowSelect = True,
+            .MultiSelect = False,
+            .HideSelection = False,
+            .HeaderStyle = ColumnHeaderStyle.Nonclickable,
+            .Font = UiDraw.UIFont(9.0F),
+            .Location = New Point(182, 112),
+            .Size = New Size(680, 368),
+            .BorderStyle = BorderStyle.FixedSingle,
+            .BackColor = Color.FromArgb(250, 252, 253),
+            .ForeColor = Color.FromArgb(44, 58, 70)
+        }
+        lstModrinth.Columns.Add("标题", 220)
+        lstModrinth.Columns.Add("介绍", 440)
+        AddHandler lstModrinth.SelectedIndexChanged, AddressOf ModrinthSelectionChanged
+        AddHandler lstModrinth.DoubleClick, AddressOf DownloadSelectedModrinth
+        Controls.Add(lstModrinth)
     End Sub
 
-    Private Sub CategorySelected(sender As Object, e As EventArgs)
+    Private Function AddButton(text As String, x As Integer, y As Integer, width As Integer) As GlassButton
+        Dim button As New GlassButton With {
+            .Text = text,
+            .Font = UiDraw.UIFont(8.5F),
+            .ForeColor = Color.FromArgb(33, 50, 64),
+            .Location = New Point(x, y),
+            .Size = New Size(width, 30),
+            .FillColor = Color.FromArgb(255, 240, 247, 251),
+            .HoverFillColor = Color.FromArgb(255, 249, 252, 254),
+            .PressedFillColor = Color.FromArgb(255, 214, 226, 235),
+            .BorderColor = Color.FromArgb(255, 149, 169, 184),
+            .CornerRadius = 4
+        }
+        Controls.Add(button)
+        Return button
+    End Function
+
+    Private Async Sub CategorySelected(sender As Object, e As EventArgs)
         If updatingCategory OrElse lvCategories.SelectedItems.Count = 0 Then Return
         Dim key As String = TryCast(lvCategories.SelectedItems(0).Tag, String)
-        If Not String.IsNullOrWhiteSpace(key) Then SwitchCategory(key, True)
+        If Not String.IsNullOrWhiteSpace(key) Then
+            SwitchCategory(key)
+            If key <> "version" Then
+                txtModrinthSearch.Text = ""
+                Await LoadModrinthAsync(key, "")
+            End If
+        End If
     End Sub
 
-    Private Sub SwitchCategory(key As String, userInitiated As Boolean)
+    Private Sub SwitchCategory(key As String)
         activeCategory = key
         Dim isVersion = String.Equals(key, "version", StringComparison.Ordinal)
         lstVersions.Visible = isVersion AndAlso loaded
         lblLoading.Visible = isVersion AndAlso Not loaded
-        lblPlaceholder.Visible = Not isVersion
-        panelVersionActions.Visible = isVersion
         lblSourceStatus.Visible = isVersion
         btnRefresh.Visible = isVersion
+
+        txtModrinthSearch.Visible = Not isVersion
+        btnModrinthSearch.Visible = Not isVersion
+        btnDownloadSelected.Visible = Not isVersion
+        lblModrinthStatus.Visible = Not isVersion
+        lstModrinth.Visible = Not isVersion
+
         lblPageTitle.Text = CategoryTitle(key)
         If Not isVersion Then
-            lblPlaceholder.Text = "「" & CategoryTitle(key) & "」下载将在后续版本接入"
-            lblSourceStatus.Text = "下载源：自动获取"
+            lblModrinthStatus.Text = "来源：Modrinth · 正在加载..."
+            btnDownloadSelected.Enabled = False
         End If
         UpdateCategorySelection()
     End Sub
@@ -267,6 +284,17 @@ Public Class UpdateForm
             Case "resourcepacks" : Return "资源包"
             Case "shaders" : Return "光影包"
             Case Else : Return "Minecraft 版本列表"
+        End Select
+    End Function
+
+    Private Function ProjectType(key As String) As String
+        Select Case key
+            Case "mods" : Return "mod"
+            Case "modpacks" : Return "modpack"
+            Case "datapacks" : Return "datapack"
+            Case "resourcepacks" : Return "resourcepack"
+            Case "shaders" : Return "shader"
+            Case Else : Return ""
         End Select
     End Function
 
@@ -285,6 +313,120 @@ Public Class UpdateForm
             updatingCategory = False
         End Try
     End Sub
+
+    Private Async Sub SearchBoxKeyDown(sender As Object, e As KeyEventArgs)
+        If e.KeyCode = Keys.Enter Then
+            e.SuppressKeyPress = True
+            If activeCategory <> "version" Then Await LoadModrinthAsync(activeCategory, txtModrinthSearch.Text.Trim())
+        End If
+    End Sub
+
+    Private Async Sub ModrinthSearchClicked(sender As Object, e As EventArgs)
+        If activeCategory = "version" OrElse searching Then Return
+        Await LoadModrinthAsync(activeCategory, txtModrinthSearch.Text.Trim())
+    End Sub
+
+    Private Async Function LoadModrinthAsync(category As String, query As String) As Task
+        If category = "version" Then Return
+        searching = True
+        searchRequestId += 1
+        Dim requestId = searchRequestId
+        btnModrinthSearch.Enabled = False
+        btnDownloadSelected.Enabled = False
+        lstModrinth.Items.Clear()
+        lblModrinthStatus.Text = "来源：Modrinth · 正在搜索..."
+        Try
+            Dim projects = Await ModrinthService.SearchAsync(ProjectType(category), query)
+            If requestId <> searchRequestId OrElse category <> activeCategory Then Return
+            For Each project In projects
+                Dim row As New ListViewItem(project.Title)
+                row.SubItems.Add(project.Description)
+                row.Tag = project
+                lstModrinth.Items.Add(row)
+            Next
+            lblModrinthStatus.Text = "来源：Modrinth · 显示 " & projects.Count & " 个结果；双击条目或点击「下载选中」"
+        Catch ex As Exception
+            If requestId = searchRequestId Then
+                lblModrinthStatus.Text = "Modrinth 搜索失败：" & ex.Message
+            End If
+        Finally
+            If requestId = searchRequestId Then
+                searching = False
+                btnModrinthSearch.Enabled = True
+            End If
+        End Try
+    End Function
+
+    Private Sub ModrinthSelectionChanged(sender As Object, e As EventArgs)
+        If lstModrinth IsNot Nothing Then
+            btnDownloadSelected.Enabled = Not downloading AndAlso lstModrinth.SelectedItems.Count > 0
+        End If
+    End Sub
+
+    Private Async Sub DownloadSelectedModrinth(sender As Object, e As EventArgs)
+        If downloading OrElse activeCategory = "version" OrElse lstModrinth.SelectedItems.Count = 0 Then Return
+        Dim project = TryCast(lstModrinth.SelectedItems(0).Tag, ModrinthProject)
+        If project Is Nothing Then Return
+
+        Dim defaultFolder = DefaultDownloadFolder(activeCategory)
+        Dim chosenFolder As String = ""
+        Using dialog As New FolderBrowserDialog()
+            dialog.Description = "选择保存目录（模组默认保存到游戏目录下的 mods）"
+            dialog.UseDescriptionForTitle = True
+            Dim root = LauncherApi.MinecraftDirectory
+            If Directory.Exists(defaultFolder) Then
+                dialog.SelectedPath = defaultFolder
+            ElseIf Directory.Exists(root) Then
+                dialog.SelectedPath = root
+            Else
+                dialog.SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            End If
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            chosenFolder = dialog.SelectedPath
+        End Using
+
+        downloading = True
+        btnDownloadSelected.Enabled = False
+        btnModrinthSearch.Enabled = False
+        Cursor = Cursors.WaitCursor
+        Try
+            lblModrinthStatus.Text = "正在获取文件信息..."
+            Dim resourceFile = Await ModrinthService.GetPrimaryFileAsync(project)
+            If resourceFile Is Nothing Then Throw New InvalidOperationException("该项目没有可下载文件。")
+            Dim destination As String = Path.Combine(chosenFolder, Path.GetFileName(resourceFile.FileName))
+            If File.Exists(destination) Then
+                If MessageBox.Show(Me, "文件已存在，是否覆盖？" & vbCrLf & destination, "下载资源",
+                                   MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+            End If
+            Dim progress As New Progress(Of Integer)(Sub(value)
+                                                          If Not IsDisposed Then
+                                                              lblModrinthStatus.Text = "正在下载 " & resourceFile.FileName & "... " & value & "%"
+                                                          End If
+                                                      End Sub)
+            Dim savedPath = Await ModrinthService.DownloadFileAsync(resourceFile.Url, chosenFolder, resourceFile.FileName,
+                                                                     progress, Threading.CancellationToken.None)
+            lblModrinthStatus.Text = "下载完成：" & savedPath
+        Catch ex As Exception
+            lblModrinthStatus.Text = "下载失败：" & ex.Message
+        Finally
+            Cursor = Cursors.Default
+            downloading = False
+            btnModrinthSearch.Enabled = True
+            btnDownloadSelected.Enabled = lstModrinth.SelectedItems.Count > 0
+        End Try
+    End Sub
+
+    Private Function DefaultDownloadFolder(category As String) As String
+        Dim root = LauncherApi.MinecraftDirectory
+        Select Case category
+            Case "mods" : Return Path.Combine(root, "mods")
+            Case "resourcepacks" : Return Path.Combine(root, "resourcepacks")
+            Case "shaders" : Return Path.Combine(root, "shaderpacks")
+            Case "modpacks" : Return Path.Combine(root, "modpacks")
+            Case "datapacks" : Return Path.Combine(root, "saves")
+            Case Else : Return root
+        End Select
+    End Function
 
     Private Sub RefreshListClicked(sender As Object, e As EventArgs)
         If activeCategory <> "version" Then Return
@@ -321,11 +463,10 @@ Public Class UpdateForm
                 If mojangList.Count > 0 Then sources.Add("Mojang")
                 If bmclList.Count > 0 Then sources.Add("BMCLAPI")
                 lblSourceStatus.Text = "下载源：自动（" & String.Join(" + ", sources) & "）"
-                masterVersionList = merged.Values.
+                PopulateVersions(merged.Values.
                     OrderByDescending(Function(item) item.ReleaseTime).
                     Take(MaxVersionsToShow).
-                    ToList()
-                PopulateVersions(masterVersionList)
+                    ToList())
             End If
             loaded = True
         Catch ex As Exception
@@ -367,7 +508,6 @@ Public Class UpdateForm
         lstVersions.BeginUpdate()
         Try
             lstVersions.Items.Clear()
-            cmbVersion.Items.Clear()
             For Each entry In entries
                 Dim displayTime As String = entry.ReleaseTime
                 Dim parsedDate As DateTime
@@ -380,77 +520,12 @@ Public Class UpdateForm
                 row.SubItems.Add("正式版")
                 row.Tag = entry
                 lstVersions.Items.Add(row)
-                If Not cmbVersion.Items.Contains(entry.Version) Then cmbVersion.Items.Add(entry.Version)
             Next
         Finally
             lstVersions.EndUpdate()
         End Try
-
         lblLoading.Visible = False
         lstVersions.Visible = activeCategory = "version"
-        If lstVersions.Items.Count > 0 Then
-            lstVersions.Items(0).Selected = True
-            lstVersions.Items(0).Focused = True
-            cmbVersion.SelectedIndex = 0
-        End If
-    End Sub
-
-    Private Sub VersionSelected(sender As Object, e As EventArgs)
-        If lstVersions.SelectedItems.Count = 0 Then Return
-        Dim version = lstVersions.SelectedItems(0).SubItems(0).Text
-        If cmbVersion.Items.Contains(version) Then cmbVersion.SelectedItem = version
-    End Sub
-
-    Private Function AddRadio(parent As Control, text As String, x As Integer, y As Integer, selected As Boolean) As RadioButton
-        Dim radio As New RadioButton With {
-            .Text = text,
-            .AutoSize = True,
-            .Font = UiDraw.UIFont(8.5F),
-            .ForeColor = Color.FromArgb(38, 55, 70),
-            .BackColor = Color.Transparent,
-            .Location = New Point(x, y),
-            .Checked = selected
-        }
-        parent.Controls.Add(radio)
-        Return radio
-    End Function
-
-    Private Function AddButton(parent As Control, text As String, x As Integer, y As Integer, width As Integer,
-                               Optional accent As Boolean = False) As GlassButton
-        Dim button As New GlassButton With {
-            .Text = text,
-            .Font = UiDraw.UIFont(8.5F),
-            .ForeColor = Color.FromArgb(33, 50, 64),
-            .Location = New Point(x, y),
-            .Size = New Size(width, 34),
-            .FillColor = If(accent, Color.FromArgb(255, 247, 250, 252), Color.FromArgb(255, 228, 236, 243)),
-            .HoverFillColor = Color.FromArgb(255, 249, 252, 254),
-            .PressedFillColor = Color.FromArgb(255, 213, 226, 235),
-            .BorderColor = Color.FromArgb(255, 149, 169, 184),
-            .CornerRadius = 4
-        }
-        parent.Controls.Add(button)
-        Return button
-    End Function
-
-    Private Sub UpdateGame(sender As Object, e As EventArgs)
-        Dim kind As String
-        If rbForgeOptiFine.Checked Then
-            kind = "Forge+OptiFine"
-        ElseIf rbForge.Checked Then
-            kind = "Forge"
-        ElseIf rbVanilla.Checked Then
-            kind = "官方原版"
-        Else
-            kind = "简单整合"
-        End If
-
-        If lstVersions.SelectedItems.Count = 0 OrElse cmbVersion.SelectedItem Is Nothing Then Return
-        Dim entry = TryCast(lstVersions.SelectedItems(0).Tag, VersionEntry)
-        If entry Is Nothing Then Return
-        Dim source As String = If(entry.Source.Contains("BMCLAPI"), "BMCLAPI", "Mojang")
-        Dim version As String = cmbVersion.SelectedItem.ToString()
-        LauncherApi.Backend.UpdateGame(kind, source & "|" & version)
     End Sub
 
     Private Sub ShowFallbackData()
@@ -468,7 +543,6 @@ Public Class UpdateForm
         For Each version In baseVersions
             fallback.Add(New VersionEntry With {.Source = "Mojang", .Version = version.Item1, .ReleaseTime = version.Item2})
         Next
-        masterVersionList = fallback
         PopulateVersions(fallback)
     End Sub
 End Class
