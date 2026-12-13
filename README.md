@@ -3,7 +3,6 @@
 ![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)
 ![Language](https://img.shields.io/badge/language-VB.NET-purple.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
-
 > 一个基于 VB.NET 编写的 Minecraft 启动器经典复刻项目。致敬经典，慢慢打磨。
 
 ## 📖 项目简介
@@ -16,6 +15,7 @@
 - [x] 扫描并选择 `.minecraft/versions` 中的本地版本
 - [x] 自定义 `.minecraft` 根目录（设置 → 游戏管理 → 游戏目录位置）
 - [x] 重命名版本（同步版本目录、JSON/JAR 文件名与 `inheritsFrom` / `jar` 引用）
+- [x] 应用图标与自包含单文件 Release（无需安装 .NET 运行时）
 - [x] 主页版本号与 GitHub 仓库链接
 - [x] GitHub Release 自动更新（非强制，可跳过；下载失败可切换公共代理站）
 - [x] 启动原版、Forge、Fabric 等已安装版本
@@ -48,7 +48,9 @@ dotnet build MCLauncher.vbproj -c Release
 
 生成目录：`bin/Release/net10.0-windows/`。也可以直接打开 `MCLauncher.slnx`。
 
-主页显示的版本号来自 `MCLauncher.vbproj` 的 `<Version>`，构建时自动带入；发布标签需与之一致（例如 `5.0.0` 对应标签 `v5.0.0`）。
+发布工作流会生成自包含单文件版 `MCLauncher.exe`，普通用户运行 Release 包不需要额外安装 .NET；本地开发调试仍需要 .NET 10 SDK。
+
+主页显示的版本号来自 `MCLauncher.vbproj` 的 `<Version>`，构建时自动带入；发布标签需与之一致（例如 `5.0.0` 对应标签 `v5.0.0`）。GitHub Actions 发布时会用标签或手动输入的版本覆盖程序版本号，本地 Debug 构建继续使用项目文件中的版本。
 
 自动更新使用 GitHub Release：启动时检查最新 Release，只有发现更高版本才询问；断网或 API 不可达时静默跳过。更新包下载失败时可以改用公共 GitHub 代理站重试，不会强制更新。
 

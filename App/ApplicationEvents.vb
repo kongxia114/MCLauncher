@@ -1,4 +1,5 @@
-﻿Imports Microsoft.VisualBasic.ApplicationServices
+Imports System.IO
+Imports Microsoft.VisualBasic.ApplicationServices
 
 Namespace My
     ' The following events are available for MyApplication:
@@ -24,6 +25,23 @@ Namespace My
     ' End Sub
 
     Partial Friend Class MyApplication
+
+        Private Sub MyApplication_UnhandledException(sender As Object, e As UnhandledExceptionEventArgs) Handles Me.UnhandledException
+            Dim logPath As String = Path.Combine(AppContext.BaseDirectory, "launcher-crash.log")
+            Try
+                File.AppendAllText(logPath,
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") & " " & e.Exception.ToString() & vbCrLf,
+                    Text.Encoding.UTF8)
+            Catch
+            End Try
+            Try
+                MessageBox.Show("启动器遇到未处理的错误。" & vbCrLf & vbCrLf &
+                                e.Exception.Message & vbCrLf & vbCrLf &
+                                "错误日志：" & logPath,
+                                "MCLauncher", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Catch
+            End Try
+        End Sub
 
     End Class
 End Namespace
