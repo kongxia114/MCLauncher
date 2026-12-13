@@ -63,7 +63,7 @@ Friend Class MinecraftGameLauncher
         Dim gameDirectory As String = If(settings.SaveToVersion, version.VersionDirectory, root)
         Directory.CreateDirectory(gameDirectory)
 
-        Dim javaPath As String = ResolveJava(settings.JavaPath)
+        Dim javaPath As String = Await JavaRuntimeLocator.ResolveJavaAsync(version, settings.JavaPath, progress).ConfigureAwait(False)
         Dim javaInfo As JavaRuntimeInfo = Await JavaRuntimeProbe.ProbeAsync(javaPath).ConfigureAwait(False)
         If Environment.Is64BitOperatingSystem AndAlso javaInfo.Bitness = 32 Then
             Throw New InvalidOperationException("当前选择的是 32 位 Java，而系统为 64 位。请改用 64 位 Java，否则 LWJGL 原生库无法加载。")
@@ -121,22 +121,6 @@ Friend Class MinecraftGameLauncher
     Public Sub UpdateSounds() Implements IGameLauncher.UpdateSounds
         MessageBox.Show("文件补全接口尚未实现。", "补全文件", MessageBoxButtons.OK, MessageBoxIcon.Information)
     End Sub
-
-    Private Shared Function ResolveJava(configuredPath As String) As String
-        Dim javaPath As String = configuredPath
-        If String.IsNullOrWhiteSpace(javaPath) OrElse Not File.Exists(javaPath) Then
-            javaPath = LauncherApi.DetectJava()
-        End If
-        If String.IsNullOrWhiteSpace(javaPath) OrElse Not File.Exists(javaPath) Then
-            Throw New InvalidOperationException("未找到 Java。请在设置中指定有效的 java.exe 路径。")
-        End If
-        ' 使用 java.exe 便于捕获游戏日志；CreateNoWindow 不会弹出控制台。
-        If String.Equals(Path.GetFileName(javaPath), "javaw.exe", StringComparison.OrdinalIgnoreCase) Then
-            Dim consoleJava As String = Path.Combine(Path.GetDirectoryName(javaPath), "java.exe")
-            If File.Exists(consoleJava) Then javaPath = consoleJava
-        End If
-        Return javaPath
-    End Function
 
     Private Shared Async Function EnsureClientJarAsync(root As String, version As ResolvedVersion,
                                                        progress As IProgress(Of String)) As Task(Of String)

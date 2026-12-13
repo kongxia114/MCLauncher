@@ -24,7 +24,7 @@
 - [x] 版本隔离（可在设置中开启，使用 `versions/<版本名>` 作为独立游戏目录）
 - [x] 依赖库自动补全、SHA-1 校验
 - [x] LWJGL 原生库按版本解压，生成独立的 `natives` 目录
-- [x] Java 路径检测、已声明版本的兼容提示、内存分配
+- [x] Java 路径下拉扫描、启动时按版本自动选择与内存分配
 - [x] LittleSkin Yggdrasil 登录（email/账号 + 密码，兼容多角色自动绑定首个角色）
 - [x] authlib-injector 自动下载、SHA-256 校验和镜像回退
 - [x] 启动时自动从 LittleSkin 角色档案加载皮肤（由 authlib-injector 完成）
@@ -69,7 +69,7 @@ dotnet build MCLauncher.vbproj -c Release
    - 1.7.10 / 1.8.9 / 1.12.2：Java 8
    - 1.17 – 1.20.4：Java 17
    - 1.20.5+：Java 21（26.x 使用 Java 25）
-5. 当版本 JSON 声明了 `javaVersion` 时，Java 不匹配会提示更换；64 位系统请使用 64 位 Java。
+5. Java 路径可直接选择“自动选择（启动时匹配版本）”，也可点“扫描”列出本机已安装 Java 后手动指定；当已选 Java 与版本要求不匹配时，启动器会自动改用兼容版本。
 
 当前版本只启动**已安装**的版本。版本下载和资源文件完整性补全不在本次基础功能范围内；启动时会自动下载缺失的依赖库、natives 和资源索引。
 

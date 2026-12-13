@@ -1,5 +1,6 @@
 Imports System.Drawing
 Imports System.IO
+Imports System.Linq
 Imports System.Windows.Forms
 
 Public Class SettingsForm
@@ -7,7 +8,8 @@ Public Class SettingsForm
 
     Private txtName As TextBox
     Private txtMemory As TextBox
-    Private txtJava As TextBox
+    Private cmbJava As ComboBox
+    Private btnScanJava As GlassButton
     Private txtMinecraftRoot As TextBox
     Private lblAccountStatus As Label
     Private chkUseAccount As CheckBox
@@ -22,6 +24,7 @@ Public Class SettingsForm
     Private btnSave As GlassButton
     Private ReadOnly _initialVersion As String
     Private _listedGameRoot As String = ""
+    Private _scanningJava As Boolean
 
     Public ReadOnly Property SelectedVersion As String
         Get
@@ -53,9 +56,9 @@ Public Class SettingsForm
         }
         Controls.Add(grpLeft)
 
-        AddLabel(grpLeft, "游戏名字", 15, 30)
-        txtName = AddTextBox(grpLeft, "123", 80, 26, 120)
-        chkUseAccount = AddCheck(grpLeft, "使用 LittleSkin 账号登录", 215, 24)
+        AddLabel(grpLeft, "游戏名字", 15, 32)
+        txtName = AddTextBox(grpLeft, "123", 80, 29, 120)
+        chkUseAccount = AddCheck(grpLeft, "使用 LittleSkin 账号登录", 215, 27)
         AddHandler chkUseAccount.CheckedChanged, Sub(sender, e) UpdateAccountStatus()
         lblAccountStatus = New Label With {
             .Text = "离线登录（标准 UUID）",
@@ -63,7 +66,7 @@ Public Class SettingsForm
             .Font = UiDraw.UIFont(8.3F),
             .ForeColor = Color.FromArgb(94, 111, 125),
             .BackColor = Color.Transparent,
-            .Location = New Point(215, 50),
+            .Location = New Point(215, 53),
             .Size = New Size(210, 20),
             .AutoEllipsis = True
         }
@@ -80,9 +83,22 @@ Public Class SettingsForm
         rbDefaultSkin = AddRadio(grpLeft, "默认皮肤", 225, 131, False)
 
         AddLabel(grpLeft, "java路径", 15, 184)
-        txtJava = AddTextBox(grpLeft, "C:\Program Files\Java\jre1.8.0_401\bin\java.exe", 80, 180, 268)
-        Dim btnBrowse As GlassButton = AddButton(grpLeft, "浏览", 355, 178, 68)
-        AddHandler btnBrowse.Click, AddressOf BrowseJava
+        cmbJava = New ComboBox With {
+            .DropDownStyle = ComboBoxStyle.DropDownList,
+            .FlatStyle = FlatStyle.Flat,
+            .Font = UiDraw.UIFont(8.5F),
+            .Location = New Point(80, 180),
+            .Size = New Size(268, 25),
+            .DropDownWidth = 520
+        }
+        cmbJava.Items.Add(JavaRuntimeLocator.CreateAutoOption())
+        cmbJava.SelectedIndex = 0
+        grpLeft.Controls.Add(cmbJava)
+        btnScanJava = AddButton(grpLeft, "扫描", 355, 178, 68)
+        AddHandler btnScanJava.Click, AddressOf ScanJavaClicked
+        AddHandler Shown, Async Sub(sender, e)
+                              Await ScanJavaAsync(SelectedJavaPath())
+                          End Sub
 
         Dim grpRight As New GroupBox With {
             .Text = "游戏管理",
@@ -225,7 +241,7 @@ Public Class SettingsForm
         txtMinecraftRoot.Text = rootPath
         RefreshGamesList(rootPath, _initialVersion)
         txtMemory.Text = s.MemoryMb.ToString()
-        txtJava.Text = s.JavaPath
+        InitializeJavaSelection(s.JavaPath)
         chkDebug.Checked = s.DebugMode
         chkUseAccount.Checked = s.UseAccountLogin
         rbAutoMemory.Checked = s.AutoMemory
@@ -276,15 +292,70 @@ Public Class SettingsForm
         End Using
     End Sub
 
-    Private Sub BrowseJava(sender As Object, e As EventArgs)
-        Using dialog As New OpenFileDialog()
-            dialog.Title = "选择 java.exe"
-            dialog.Filter = "Java 可执行文件 (java.exe)|java.exe|所有文件 (*.*)|*.*"
-            dialog.CheckFileExists = True
-            If dialog.ShowDialog(Me) = DialogResult.OK Then
-                txtJava.Text = dialog.FileName
+    Private Sub InitializeJavaSelection(path As String)
+        If cmbJava Is Nothing Then Return
+        cmbJava.BeginUpdate()
+        Try
+            cmbJava.Items.Clear()
+            cmbJava.Items.Add(JavaRuntimeLocator.CreateAutoOption())
+            If Not String.IsNullOrWhiteSpace(path) AndAlso File.Exists(path) Then
+                Dim selected As New JavaRuntimeCandidate With {.Path = path, .DisplayText = path}
+                cmbJava.Items.Add(selected)
+                cmbJava.SelectedItem = selected
+            Else
+                cmbJava.SelectedIndex = 0
             End If
-        End Using
+        Finally
+            cmbJava.EndUpdate()
+        End Try
+    End Sub
+
+    Private Function SelectedJavaPath() As String
+        Dim selected = TryCast(cmbJava.SelectedItem, JavaRuntimeCandidate)
+        If selected Is Nothing Then Return ""
+        Return selected.Path
+    End Function
+
+    Private Async Function ScanJavaAsync(preservePath As String) As Task
+        If _scanningJava OrElse cmbJava Is Nothing Then Return
+        _scanningJava = True
+        btnScanJava.Enabled = False
+        Try
+            Dim candidates = Await JavaRuntimeLocator.ScanAsync(preservePath)
+            cmbJava.BeginUpdate()
+            Try
+                cmbJava.Items.Clear()
+                cmbJava.Items.Add(JavaRuntimeLocator.CreateAutoOption())
+                For Each candidate In candidates
+                    cmbJava.Items.Add(candidate)
+                Next
+                If Not String.IsNullOrWhiteSpace(preservePath) AndAlso File.Exists(preservePath) AndAlso
+                   Not candidates.Any(Function(item) String.Equals(item.Path, preservePath, StringComparison.OrdinalIgnoreCase)) Then
+                    cmbJava.Items.Add(New JavaRuntimeCandidate With {.Path = preservePath, .DisplayText = preservePath})
+                End If
+
+                Dim selected As JavaRuntimeCandidate = Nothing
+                If Not String.IsNullOrWhiteSpace(preservePath) Then
+                    selected = cmbJava.Items.Cast(Of JavaRuntimeCandidate)().
+                        FirstOrDefault(Function(item) String.Equals(item.Path, preservePath, StringComparison.OrdinalIgnoreCase))
+                End If
+                If selected IsNot Nothing Then
+                    cmbJava.SelectedItem = selected
+                Else
+                    cmbJava.SelectedIndex = 0
+                End If
+            Finally
+                cmbJava.EndUpdate()
+            End Try
+        Catch
+        Finally
+            btnScanJava.Enabled = True
+            _scanningJava = False
+        End Try
+    End Function
+
+    Private Async Sub ScanJavaClicked(sender As Object, e As EventArgs)
+        Await ScanJavaAsync(SelectedJavaPath())
     End Sub
 
     Private Sub RenameSelectedVersion(sender As Object, e As EventArgs)
@@ -324,14 +395,8 @@ Public Class SettingsForm
         End Using
     End Sub
 
-    Private Sub FindJava(sender As Object, e As EventArgs)
-        Dim path As String = LauncherApi.DetectJava()
-        If String.IsNullOrWhiteSpace(path) Then
-            MessageBox.Show(Me, "未在常见目录中找到 Java，请手动选择 java.exe。", "查找 Java",
-                            MessageBoxButtons.OK, MessageBoxIcon.Information)
-        Else
-            txtJava.Text = path
-        End If
+    Private Async Sub FindJava(sender As Object, e As EventArgs)
+        Await ScanJavaAsync(SelectedJavaPath())
     End Sub
 
     Private Sub LoginLittleSkinAsync(sender As Object, e As EventArgs)
@@ -435,7 +500,7 @@ Public Class SettingsForm
             .AutoMemory = rbAutoMemory.Checked,
             .MemoryMb = memory,
             .RandomSkin = rbRandomSkin.Checked,
-            .JavaPath = txtJava.Text.Trim(),
+            .JavaPath = SelectedJavaPath(),
             .SaveToVersion = rbSaveVersion.Checked,
             .DebugMode = chkDebug.Checked
         }

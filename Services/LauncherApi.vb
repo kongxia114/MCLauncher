@@ -14,7 +14,7 @@ Public Class LauncherSettings
     Public Property AutoMemory As Boolean = True
     Public Property MemoryMb As Integer = 1024
     Public Property RandomSkin As Boolean = True
-    Public Property JavaPath As String = "C:\Program Files\Java\jre1.8.0_401\bin\java.exe"
+    Public Property JavaPath As String = ""
     Public Property SaveToVersion As Boolean
     Public Property DebugMode As Boolean
 End Class
