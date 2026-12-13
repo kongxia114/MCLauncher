@@ -143,12 +143,14 @@ Public Class SettingsForm
         chkAutoIsolation.Checked = True
         AddHandler chkAutoIsolation.CheckedChanged, Sub(sender, e) UpdateIsolationControls()
         Dim note As New Label With {
-            .Text = "自动模式：版本目录有专属数据或加载器时隔离。",
-            .AutoSize = True,
+            .Text = "自动：有版本专属数据或加载器时隔离",
+            .AutoSize = False,
             .Font = UiDraw.UIFont(8.0F),
             .ForeColor = Color.FromArgb(74, 91, 106),
             .BackColor = Color.Transparent,
-            .Location = New Point(15, 211)
+            .Location = New Point(15, 211),
+            .Size = New Size(250, 18),
+            .AutoEllipsis = True
         }
         grpRight.Controls.Add(note)
 
