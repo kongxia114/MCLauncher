@@ -2,6 +2,13 @@
 
 本文件记录 MCLauncher 的主要更新。发布新版本时，请添加对应的 `## [版本号] - YYYY-MM-DD` 章节；发布工作流会优先读取该章节作为 Release 说明，找不到时回退到 `Unreleased`。
 
+## [Unreleased]
+
+### Changed
+
+- 主窗口尺寸由 720×450 调整为 900×563，界面控件按 1.25 倍比例同步缩放
+- 主界面文字微调：启动游戏 14.5pt、下载/设置 7.5pt、打开目录 8.0pt、版本号 7.5pt、底部版本信息 7.0pt
+
 ## [5.2.4]
 
 ### Added
@@ -53,5 +60,6 @@
 - 自动更新安装时替换当前正在运行的 exe，不再要求固定文件名 `MCLauncher.exe`
 - 保留用户重命名后的文件名，静默等待退出后复制其他文件并重启同一路径
 
-[Unreleased]: https://github.com/kongxia114/MCLauncher/compare/v5.2.3...HEAD
+[Unreleased]: https://github.com/kongxia114/MCLauncher/compare/v5.2.4...HEAD
+[5.2.4]: https://github.com/kongxia114/MCLauncher/releases/tag/v5.2.4
 [5.1.3]: https://github.com/kongxia114/MCLauncher/releases/tag/v5.1.3
