@@ -155,6 +155,7 @@ Public MustInherit Class LauncherDialog
     Protected ReadOnly TitleLabel As Label
     Protected ReadOnly CloseButton As Label
 
+    Private Shared ReadOnly DialogBackground As Image = LoadDialogBackground()
     Private _dragging As Boolean
     Private _dragOffset As Point
 
@@ -170,6 +171,7 @@ Public MustInherit Class LauncherDialog
         Text = title
         Font = UiDraw.UIFont(9.0F)
         BackColor = Color.FromArgb(230, 239, 246)
+        Opacity = 0.95
         Me.ClientSize = formSize
 
         TitleLabel = New Label With {
@@ -245,16 +247,40 @@ Public MustInherit Class LauncherDialog
 
     Protected Overrides Sub OnPaintBackground(e As PaintEventArgs)
         Dim r As New Rectangle(0, 0, Width, Height)
-        Using br As New LinearGradientBrush(r, Color.FromArgb(223, 235, 244), Color.FromArgb(246, 250, 252), LinearGradientMode.Vertical)
-            e.Graphics.FillRectangle(br, r)
-        End Using
-        Using header As New LinearGradientBrush(New Rectangle(0, 0, Width, 31), Color.FromArgb(209, 225, 237), Color.FromArgb(235, 243, 248), LinearGradientMode.Vertical)
+        If DialogBackground IsNot Nothing Then
+            Dim g As Graphics = e.Graphics
+            g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
+            Dim scale As Single = Math.Max(CSng(Width) / DialogBackground.Width, CSng(Height) / DialogBackground.Height)
+            Dim drawWidth As Integer = CInt(DialogBackground.Width * scale)
+            Dim drawHeight As Integer = CInt(DialogBackground.Height * scale)
+            g.DrawImage(DialogBackground, New Rectangle((Width - drawWidth) \ 2, (Height - drawHeight) \ 2,
+                                                        drawWidth, drawHeight))
+            Using veil As New SolidBrush(Color.FromArgb(118, 238, 245, 251))
+                g.FillRectangle(veil, r)
+            End Using
+        Else
+            Using br As New LinearGradientBrush(r, Color.FromArgb(223, 235, 244), Color.FromArgb(246, 250, 252), LinearGradientMode.Vertical)
+                e.Graphics.FillRectangle(br, r)
+            End Using
+        End If
+        Using header As New LinearGradientBrush(New Rectangle(0, 0, Width, 31), Color.FromArgb(168, 201, 220, 235), Color.FromArgb(138, 232, 242, 249), LinearGradientMode.Vertical)
             e.Graphics.FillRectangle(header, 0, 0, Width, 31)
         End Using
         Using pen As New Pen(Color.FromArgb(190, 205, 218), 1.0F)
             e.Graphics.DrawLine(pen, 0, 30, Width, 30)
         End Using
     End Sub
+
+    Private Shared Function LoadDialogBackground() As Image
+        Try
+            Dim path As String = IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images", "Dialogs", "dialog-bg.jpg")
+            If IO.File.Exists(path) Then
+                Return Image.FromFile(path)
+            End If
+        Catch
+        End Try
+        Return Nothing
+    End Function
 
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         MyBase.OnPaint(e)

@@ -20,13 +20,20 @@ Friend Class MinecraftGameLauncher
     Implements IGameLauncher
 
     Public Function GetVersions() As IReadOnlyList(Of String) Implements IGameLauncher.GetVersions
-        Dim versionsDir As String = Path.Combine(LauncherApi.MinecraftDirectory, "versions")
+        Return GetInstalledVersions(LauncherApi.MinecraftDirectory)
+    End Function
+
+    Public Shared Function GetInstalledVersions(minecraftRoot As String) As IReadOnlyList(Of String)
+        Dim versionsDir As String = Path.Combine(minecraftRoot, "versions")
         If Not Directory.Exists(versionsDir) Then Return Array.Empty(Of String)()
         Dim versions As New List(Of String)()
-        For Each folder In Directory.GetDirectories(versionsDir)
-            Dim id As String = Path.GetFileName(folder)
-            If File.Exists(Path.Combine(folder, id & ".json")) Then versions.Add(id)
-        Next
+        Try
+            For Each folder In Directory.GetDirectories(versionsDir)
+                Dim id As String = Path.GetFileName(folder)
+                If File.Exists(Path.Combine(folder, id & ".json")) Then versions.Add(id)
+            Next
+        Catch
+        End Try
         Return VersionIdComparer.SortNewestFirst(versions)
     End Function
 

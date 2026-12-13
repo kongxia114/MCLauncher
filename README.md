@@ -1,6 +1,6 @@
 # MCL (MineCraft Launcher) 忘却的旋律启动器 - 经典复刻版
 
-![Version](https://img.shields.io/badge/version-5.31-blue.svg)
+![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)
 ![Language](https://img.shields.io/badge/language-VB.NET-purple.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
@@ -14,6 +14,10 @@
 
 - [x] 经典 UI 界面复刻（背景、按钮、下拉框布局）
 - [x] 扫描并选择 `.minecraft/versions` 中的本地版本
+- [x] 自定义 `.minecraft` 根目录（设置 → 游戏管理 → 游戏目录位置）
+- [x] 重命名版本（同步版本目录、JSON/JAR 文件名与 `inheritsFrom` / `jar` 引用）
+- [x] 主页版本号与 GitHub 仓库链接
+- [x] GitHub Release 自动更新（非强制，可跳过；下载失败可切换公共代理站）
 - [x] 启动原版、Forge、Fabric 等已安装版本
 - [x] 版本隔离（可在设置中开启，使用 `versions/<版本名>` 作为独立游戏目录）
 - [x] 依赖库自动补全、SHA-1 校验
@@ -24,8 +28,9 @@
 - [x] 启动时自动从 LittleSkin 角色档案加载皮肤（由 authlib-injector 完成）
 - [x] 账号令牌使用 Windows DPAPI 加密保存，不保存密码
 - [ ] Microsoft / Mojang 正版登录
-- [ ] 版本下载、资源文件补全与自动更新
+- [ ] 版本下载、资源文件补全
 - [ ] 皮肤管理界面、多角色选择
+- [ ] 离线登录 / 标准离线 UUID
 - [ ] 1.7.2 及更早版本的虚拟资源目录适配
 
 ## 🛠️ 开发环境
@@ -43,12 +48,16 @@ dotnet build MCLauncher.vbproj -c Release
 
 生成目录：`bin/Release/net10.0-windows/`。也可以直接打开 `MCLauncher.slnx`。
 
+主页显示的版本号来自 `MCLauncher.vbproj` 的 `<Version>`，构建时自动带入；发布标签需与之一致（例如 `5.0.0` 对应标签 `v5.0.0`）。
+
+自动更新使用 GitHub Release：启动时检查最新 Release，只有发现更高版本才询问；断网或 API 不可达时静默跳过。更新包下载失败时可以改用公共 GitHub 代理站重试，不会强制更新。
+
 运行生成的 exe 需要安装 [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
 
 ## 🎮 使用说明
 
 1. 将已有 Minecraft 版本放入 `%APPDATA%\.minecraft\versions\<版本名>\`，并确保 `assets` 已存在。
-2. 启动 `MCLauncher.exe`，选择版本并点击启动。
+2. 启动 `MCLauncher.exe`，选择版本并点击启动；如需使用其他整合包目录，可在设置中修改“游戏目录位置”。
 3. 首次启动游戏时会要求登录 LittleSkin。登录成功后令牌会加密保存，后续启动会自动校验/刷新。
 4. Java 需要与游戏版本匹配：
    - 1.7.10 / 1.8.9 / 1.12.2：Java 8
@@ -75,7 +84,7 @@ LittleSkin 外置登录依赖 authlib-injector；已在本机 1.7.10 Forge 和 1
 App/            应用生命周期事件
 Controls/       自定义控件
 Forms/          窗口
-Services/       启动核心、LittleSkin 认证、路径与设置
+Services/       启动核心、LittleSkin 认证、自动更新、路径与设置
 Images/         背景图
 My Project/     VB 项目生成文件
 ```
@@ -87,6 +96,7 @@ My Project/     VB 项目生成文件
 - `Services/Launcher/AssetManager.vb`：资源索引、日志配置
 - `Services/Launcher/LaunchArguments.vb`：命令参数和占位符
 - `Services/Launcher/MinecraftGameLauncher.vb`：启动入口与进程管理
+- `Services/Update/UpdateService.vb`：GitHub Release 检查、下载和退出后替换
 - `Services/Auth/LittleSkinAuth.vb`：Yggdrasil 登录、刷新、皮肤档案
 
 便携/测试时可用环境变量覆盖目录：`MCL_MINECRAFT_DIR`、`MCL_DATA_DIR`。

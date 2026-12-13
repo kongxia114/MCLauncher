@@ -7,7 +7,6 @@ Imports System.Threading.Tasks
 Public Class Form1
     Private Const WindowWidth As Integer = 720
     Private Const WindowHeight As Integer = 450
-    Private Const FooterText As String = "MineCraft Launcher 5.31 by 忘劫的旋律"
 
     Private WithEvents btnLaunch As GlassButton
     Private WithEvents btnUpdate As GlassButton
@@ -16,13 +15,14 @@ Public Class Form1
     Private WithEvents btnClose As Label
     Private cmbVersion As ComboBox
     Private panelMain As GlassPanel
-    Private lblFooter As Label
+    Private lblFooter As LinkLabel
+    Private _updateCheckStarted As Boolean
 
     Private dragging As Boolean
     Private dragOffset As Point
 
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
-        Me.Text = "MineCraft Launcher 5.31 by 忘劫的旋律"
+        Me.Text = BuildInfo.DisplayName
         Me.ClientSize = New Size(WindowWidth, WindowHeight)
         Me.FormBorderStyle = FormBorderStyle.None
         Me.StartPosition = FormStartPosition.CenterScreen
@@ -36,14 +36,16 @@ Public Class Form1
         BuildUi()
         UpdateFooter()
         ApplyRoundedRegion()
+        AddHandler Me.Shown, AddressOf Form1_Shown
     End Sub
 
     Private Sub SetRandomBackground()
         Dim imageFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images")
         If Not Directory.Exists(imageFolder) Then Return
-        Dim images = Directory.GetFiles(imageFolder).
-            Where(Function(f) f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) OrElse
-                                f.EndsWith(".png", StringComparison.OrdinalIgnoreCase)).ToArray()
+        ' 主界面只使用两张 Minecraft 场景图；弹窗背景放在 Images\Dialogs 下。
+        Dim images = {"bg1.jpg", "bg2.jpg"}.
+            Select(Function(name) Path.Combine(imageFolder, name)).
+            Where(Function(path) File.Exists(path)).ToArray()
         If images.Length = 0 Then Return
         Try
             Me.BackgroundImage = Image.FromFile(images(New Random().Next(images.Length)))
@@ -94,7 +96,7 @@ Public Class Form1
         panelMain.Controls.Add(btnLaunch)
 
         btnUpdate = New GlassButton With {
-            .Text = "更新游戏",
+            .Text = "下载游戏",
             .Font = UiDraw.UIFont(9.5F),
             .ForeColor = Color.FromArgb(35, 48, 58),
             .FillColor = Color.FromArgb(255, 232, 240, 246),
@@ -130,9 +132,8 @@ Public Class Form1
             .Location = New Point(8, 94),
             .Size = New Size(178, 27)
         }
-        cmbVersion.Items.AddRange(LauncherApi.Backend.GetVersions().ToArray())
-        If cmbVersion.Items.Count > 0 Then cmbVersion.SelectedIndex = 0
         panelMain.Controls.Add(cmbVersion)
+        RefreshVersionList()
         btnOpenDir = New Label With {
             .Text = "打开目录",
             .Font = UiDraw.UIFont(9.0F),
@@ -148,15 +149,21 @@ Public Class Form1
         AddHandler btnOpenDir.MouseEnter, Sub(sender, e) btnOpenDir.ForeColor = Color.FromArgb(18, 96, 152)
         AddHandler btnOpenDir.MouseLeave, Sub(sender, e) btnOpenDir.ForeColor = Color.FromArgb(30, 45, 57)
 
-        lblFooter = New Label With {
-            .Text = FooterText,
+        lblFooter = New LinkLabel With {
+            .Text = BuildInfo.DisplayName,
             .Font = UiDraw.UIFont(8.0F),
             .ForeColor = Color.FromArgb(245, 250, 253),
+            .LinkColor = Color.FromArgb(245, 250, 253),
+            .ActiveLinkColor = Color.FromArgb(207, 232, 249),
+            .VisitedLinkColor = Color.FromArgb(245, 250, 253),
+            .LinkBehavior = LinkBehavior.HoverUnderline,
             .BackColor = Color.Transparent,
             .AutoSize = True,
             .Location = New Point(10, 432),
-            .UseMnemonic = False
+            .UseMnemonic = False,
+            .Cursor = Cursors.Hand
         }
+        AddHandler lblFooter.LinkClicked, AddressOf FooterLinkClicked
         Me.Controls.Add(lblFooter)
 
         AddHandler Me.MouseDown, AddressOf StartDrag
@@ -212,10 +219,10 @@ Public Class Form1
             Cursor = Cursors.WaitCursor
             If Not Await EnsureLittleSkinLoginAsync() Then Return
 
-            lblFooter.Text = "正在准备启动 " & versionId & "..."
-            Dim progress As New Progress(Of String)(Sub(message) lblFooter.Text = message)
+            SetFooterText("正在准备启动 " & versionId & "...")
+            Dim progress As New Progress(Of String)(Sub(message) SetFooterText(message))
             Await LauncherApi.Backend.LaunchAsync(versionId, progress)
-            lblFooter.Text = "Minecraft " & versionId & " 已启动"
+            SetFooterText("Minecraft " & versionId & " 已启动")
             launched = True
         Catch ex As AuthenticationRequiredException
             MessageBox.Show(Me, ex.Message, "启动游戏", MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -273,7 +280,85 @@ Public Class Form1
     Private Sub UpdateFooter()
         If lblFooter Is Nothing Then Return
         Dim account = LauncherApi.CurrentAccount
-        lblFooter.Text = If(account IsNot Nothing, FooterText & "  ·  LittleSkin: " & account.Name, FooterText)
+        SetFooterText(If(account IsNot Nothing, BuildInfo.DisplayName & "  ·  LittleSkin: " & account.Name, BuildInfo.DisplayName))
+    End Sub
+
+    Private Sub SetFooterText(value As String)
+        If lblFooter Is Nothing Then Return
+        lblFooter.Text = value
+        If value.Length > 0 Then
+            lblFooter.LinkArea = New LinkArea(0, value.Length)
+        Else
+            lblFooter.LinkArea = New LinkArea(0, 0)
+        End If
+    End Sub
+
+    Private Sub FooterLinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs)
+        Try
+            Process.Start(New ProcessStartInfo(BuildInfo.RepositoryUrl) With {.UseShellExecute = True})
+        Catch
+        End Try
+    End Sub
+
+    Private Async Sub Form1_Shown(sender As Object, e As EventArgs)
+        If _updateCheckStarted Then Return
+        _updateCheckStarted = True
+        Await CheckForUpdatesOnStartupAsync()
+    End Sub
+
+    Private Async Function CheckForUpdatesOnStartupAsync() As Task
+        Try
+            Dim update As UpdateInfo = Await UpdateService.CheckForUpdateAsync()
+            If update Is Nothing OrElse IsDisposed Then Return
+
+            Dim versionText As String = If(String.IsNullOrWhiteSpace(update.TagName),
+                                           "v" & update.Version.ToString(3), update.TagName)
+            Dim message As String =
+                "发现新版本 " & versionText & "（当前版本 v" & BuildInfo.Version & "）。" & vbCrLf & vbCrLf &
+                "是否下载并安装更新？" & vbCrLf &
+                "选择「否」只跳过本次更新，不会强制更新。"
+            If MessageBox.Show(Me, message, "发现更新", MessageBoxButtons.YesNo,
+                               MessageBoxIcon.Information) <> DialogResult.Yes Then Return
+
+            Dim downloadedPath As String = ""
+            Using dialog As New UpdateDownloadForm(update)
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                downloadedPath = dialog.DownloadedFilePath
+            End Using
+            If String.IsNullOrWhiteSpace(downloadedPath) Then Return
+
+            If MessageBox.Show(Me, "更新包已下载，是否现在退出并安装？", "安装更新",
+                               MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+            UpdateService.StartInstaller(downloadedPath, Application.StartupPath)
+            Application.Exit()
+        Catch ex As Exception
+            MessageBox.Show(Me, "自动更新启动失败：" & ex.Message, "自动更新",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        End Try
+    End Function
+
+    Private Sub RefreshVersionList()
+        If cmbVersion Is Nothing Then Return
+        Dim previous As String = TryCast(cmbVersion.SelectedItem, String)
+        Try
+            cmbVersion.BeginUpdate()
+            cmbVersion.Items.Clear()
+            For Each version In LauncherApi.Backend.GetVersions()
+                cmbVersion.Items.Add(version)
+            Next
+        Catch ex As Exception
+            MessageBox.Show(Me, "读取版本列表失败：" & ex.Message, "启动器",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        Finally
+            cmbVersion.EndUpdate()
+        End Try
+
+        If cmbVersion.Items.Count = 0 Then Return
+        If Not String.IsNullOrWhiteSpace(previous) AndAlso cmbVersion.Items.Contains(previous) Then
+            cmbVersion.SelectedItem = previous
+        Else
+            cmbVersion.SelectedIndex = 0
+        End If
     End Sub
 
     Private Sub btnUpdate_Click(sender As Object, e As EventArgs) Handles btnUpdate.Click
@@ -283,10 +368,22 @@ Public Class Form1
     End Sub
 
     Private Sub btnSettings_Click(sender As Object, e As EventArgs) Handles btnSettings.Click
-        Using dlg As New SettingsForm()
-            dlg.ShowDialog(Me)
+        Dim currentVersion As String = If(cmbVersion.SelectedItem IsNot Nothing, cmbVersion.SelectedItem.ToString(), "")
+        Dim selectedVersion As String = ""
+        Dim result As DialogResult
+        Using dlg As New SettingsForm(currentVersion)
+            result = dlg.ShowDialog(Me)
+            selectedVersion = dlg.SelectedVersion
         End Using
         UpdateFooter()
+        RefreshVersionList()
+        If Not String.IsNullOrWhiteSpace(selectedVersion) AndAlso cmbVersion.Items.Contains(selectedVersion) Then
+            ' 设置页保存时应用选中的版本；取消时仅当原版本已被重命名/移除才跟随新版本。
+            If result = DialogResult.OK OrElse String.IsNullOrWhiteSpace(currentVersion) OrElse
+               Not cmbVersion.Items.Contains(currentVersion) Then
+                cmbVersion.SelectedItem = selectedVersion
+            End If
+        End If
     End Sub
 
     Private Sub btnOpenDir_Click(sender As Object, e As EventArgs) Handles btnOpenDir.Click
