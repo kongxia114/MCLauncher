@@ -55,6 +55,7 @@ Public Class UpdateForm
         Public Property Version As String
         Public Property ReleaseTime As String
         Public Property Type As String = "release"
+        Public Property Url As String = ""
     End Class
 
     Public Sub New()
@@ -132,7 +133,7 @@ Public Class UpdateForm
         Controls.Add(lblPageTitle)
 
         lblSourceStatus = New Label With {
-            .Text = "下载源：自动获取中...",
+            .Text = "下载源：自动获取中... · 双击版本可安装",
             .AutoSize = False,
             .Font = UiDraw.UIFont(8.2F),
             .ForeColor = Color.FromArgb(82, 101, 116),
@@ -189,6 +190,7 @@ Public Class UpdateForm
         lstVersions.Columns.Add("名称", 220)
         lstVersions.Columns.Add("更新时间", 120)
         lstVersions.Columns.Add("简介", 230)
+        AddHandler lstVersions.DoubleClick, AddressOf VersionDoubleClicked
         Controls.Add(lstVersions)
 
         lblLoading = New Label With {
@@ -674,10 +676,10 @@ Public Class UpdateForm
                                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
             End If
             Dim progress As New Progress(Of Integer)(Sub(value)
-                                                          If Not IsDisposed Then
-                                                              lblDetailStatus.Text = "正在下载 " & resourceFile.FileName & "... " & value & "%"
-                                                          End If
-                                                      End Sub)
+                                                         If Not IsDisposed Then
+                                                             lblDetailStatus.Text = "正在下载 " & resourceFile.FileName & "... " & value & "%"
+                                                         End If
+                                                     End Sub)
             Dim savedPath = Await ModrinthService.DownloadFileAsync(resourceFile.Url, chosenFolder, resourceFile.FileName,
                                                                      progress, Threading.CancellationToken.None)
             lblDetailStatus.Text = "下载完成：" & savedPath
@@ -732,6 +734,15 @@ Public Class UpdateForm
         LoadVersionListsAsync()
     End Sub
 
+    Private Sub VersionDoubleClicked(sender As Object, e As EventArgs)
+        If activeCategory <> "version" OrElse lstVersions.SelectedItems.Count = 0 Then Return
+        Dim entry = TryCast(lstVersions.SelectedItems(0).Tag, VersionEntry)
+        If entry Is Nothing Then Return
+        Using dialog As New VersionInstallForm(entry.Version, entry.Url)
+            dialog.ShowDialog(Me)
+        End Using
+    End Sub
+
     Private Async Sub LoadVersionListsAsync()
         Try
             Dim mojangTask = FetchManifestVersionsAsync(MojangManifestUrl, "Mojang")
@@ -755,7 +766,7 @@ Public Class UpdateForm
                 Dim sources As New List(Of String)()
                 If mojangList.Count > 0 Then sources.Add("Mojang")
                 If bmclList.Count > 0 Then sources.Add("BMCLAPI")
-                lblSourceStatus.Text = "下载源：自动（" & String.Join(" + ", sources) & "）"
+                lblSourceStatus.Text = "下载源：自动（" & String.Join(" + ", sources) & "） · 双击版本安装"
                 masterVersionList = merged.Values.
                     OrderByDescending(Function(item) item.ReleaseTime).
                     ToList()
@@ -775,6 +786,14 @@ Public Class UpdateForm
         End Try
     End Sub
 
+    Private Shared Function GetManifestString(element As JsonElement, propertyName As String) As String
+        Dim value As JsonElement
+        If element.TryGetProperty(propertyName, value) AndAlso value.ValueKind = JsonValueKind.String Then
+            Return value.GetString()
+        End If
+        Return ""
+    End Function
+
     Private Async Function FetchManifestVersionsAsync(manifestUrl As String, sourceName As String) As Task(Of List(Of VersionEntry))
         Dim result As New List(Of VersionEntry)
         Try
@@ -787,7 +806,8 @@ Public Class UpdateForm
                             .Source = sourceName,
                             .Version = version.GetProperty("id").GetString(),
                             .ReleaseTime = version.GetProperty("releaseTime").GetString(),
-                            .Type = version.GetProperty("type").GetString()
+                            .Type = version.GetProperty("type").GetString(),
+                            .Url = GetManifestString(version, "url")
                         })
                     Next
                 End Using
