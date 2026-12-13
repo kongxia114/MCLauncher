@@ -1,0 +1,44 @@
+# Changelog
+
+本文件记录 MCLauncher 的主要更新。发布新版本时，请添加对应的 `## [版本号] - YYYY-MM-DD` 章节；发布工作流会优先读取该章节作为 Release 说明，找不到时回退到 `Unreleased`。
+
+## [Unreleased]
+
+### Added
+
+- Java 路径改为扫描下拉框，并可按游戏版本自动选择兼容 Java
+- 独立游戏日志窗口：行数限制、噪音过滤、自动滚动、导出日志、结束游戏进程
+- 下载页分类：游戏版本、模组、整合包、数据包、资源包、光影包
+- 版本列表自动合并 Mojang 与 BMCLAPI 源
+- 版本类型筛选：正式版、远古版本、愚人节版本
+- Modrinth 社区资源搜索、项目详情、游戏版本/加载器/预览版筛选与文件下载
+- Minecraft 版本安装页：官方原版、Fabric、Quilt、Forge、NeoForge、OptiFine
+- 加载器版本目录通过 BMCLAPI / Quilt Meta 获取，并显示版本数与最新版本
+- Fabric / Quilt 安装后自动从 Modrinth 选择匹配的 Fabric API 并下载到 `mods`
+- 游戏日志改为白底黑字，每行增加分割线；致命/错误/警告/信息/调试支持点击隐藏或恢复
+- 清洗 log4j XML 事件，自动合并为 `[时间] [等级] 消息`
+
+### Changed
+
+- 下载页右侧内容延伸到底部，分类改为紧凑列表
+- 安装页按可用加载器数量自适应高度，获取失败的加载器默认隐藏
+- 安装页自动填入 `<游戏版本>-<加载器>_<加载器版本>` 名称
+- 日志导出仅包含当前筛选后可见的内容
+
+### Fixed
+
+- 修正日志等级映射，避免 INFO 被误归入调试
+- 修正 log4j 事件按 XML 原文显示、以及消息内容中的 ERROR/WARN 导致误计数的问题
+- 修正安装页标题遮挡和底部空白
+- 修正 Forge / NeoForge 安装器临时目录权限问题
+- 修正 Fabric API 下载进度重复上报
+
+## [5.1.3] - 2026-12-13
+
+### Fixed
+
+- 自动更新安装时替换当前正在运行的 exe，不再要求固定文件名 `MCLauncher.exe`
+- 保留用户重命名后的文件名，静默等待退出后复制其他文件并重启同一路径
+
+[Unreleased]: https://github.com/kongxia114/MCLauncher/compare/v5.1.3...HEAD
+[5.1.3]: https://github.com/kongxia114/MCLauncher/releases/tag/v5.1.3

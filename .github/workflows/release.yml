@@ -81,6 +81,53 @@ jobs:
           "ZIP=$zip" >> $env:GITHUB_ENV
           "SHA256=$hash" >> $env:GITHUB_ENV
 
+      - name: Read release notes from CHANGELOG
+        shell: pwsh
+        run: |
+          $changelog = Join-Path $env:GITHUB_WORKSPACE 'CHANGELOG.md'
+          if (-not (Test-Path -LiteralPath $changelog)) {
+            throw '缺少 CHANGELOG.md，无法生成 Release 说明'
+          }
+          $lines = @(Get-Content -LiteralPath $changelog -Encoding utf8)
+          $versionPattern = '^##\s+\[?' + [regex]::Escape($env:VERSION) + '\]?(?:\s|$)'
+          $unreleasedPattern = '^##\s+\[?Unreleased\]?(?:\s|$)'
+          $start = -1
+          $source = ''
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match $versionPattern) {
+              $start = $i
+              $source = $env:VERSION
+              break
+            }
+          }
+          if ($start -lt 0) {
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match $unreleasedPattern) {
+                $start = $i
+                $source = 'Unreleased'
+                break
+              }
+            }
+          }
+          if ($start -lt 0) {
+            throw "CHANGELOG.md 中找不到 [$env:VERSION] 或 [Unreleased] 章节"
+          }
+          $end = $lines.Count
+          for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^##\s+' -or $lines[$i] -match '^\[[^\]]+\]:\s+https?://') {
+              $end = $i
+              break
+            }
+          }
+          $body = (($lines | Select-Object -Skip ($start + 1) -First ($end - $start - 1)) -join "`n").Trim()
+          if ([string]::IsNullOrWhiteSpace($body)) {
+            throw "CHANGELOG.md 的 [$source] 章节为空"
+          }
+          Set-Content -LiteralPath 'release_notes.md' -Value $body -Encoding utf8
+          "RELEASE_NOTES=release_notes.md" >> $env:GITHUB_ENV
+          "RELEASE_NOTES_SOURCE=$source" >> $env:GITHUB_ENV
+          "Release 说明来源：CHANGELOG.md [$source]"
+
       - name: Create or update GitHub Release
         shell: pwsh
         env:
@@ -94,13 +141,13 @@ jobs:
           $exists = ($LASTEXITCODE -eq 0)
           if ($exists) {
             gh release upload $tag $zip "$zip.sha256" --clobber
-            gh release edit $tag --title $title
+            gh release edit $tag --title $title --notes-file $env:RELEASE_NOTES
             if ($LASTEXITCODE -ne 0) { throw '更新 Release 资产失败' }
           } else {
             gh release create $tag $zip "$zip.sha256" `
               --target $env:GITHUB_SHA `
               --title $title `
-              --generate-notes
+              --notes-file $env:RELEASE_NOTES
             if ($LASTEXITCODE -ne 0) { throw '创建 Release 失败' }
           }
           "发布完成：$tag"
