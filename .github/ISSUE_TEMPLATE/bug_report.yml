@@ -66,9 +66,8 @@ body:
     id: logs
     attributes:
       label: 日志 / 截图
-      description: 可粘贴 latest.log、launcher-crash.log 的内容，或拖入截图；日志过大时请截取关键部分
-      placeholder: 把日志或截图放在这里
-      render: text
+      description: 可直接拖拽或粘贴日志、截图文件；也可以粘贴 latest.log、launcher-crash.log 的文本内容
+      placeholder: 把日志、截图或文件拖到这里
 
   - type: checkboxes
     id: checklist
