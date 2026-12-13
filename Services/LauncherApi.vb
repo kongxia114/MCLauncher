@@ -3,11 +3,11 @@ Imports System.Diagnostics
 Imports System.IO
 Imports System.Linq
 Imports System.Text.Json
+Imports System.Threading.Tasks
 Imports System.Windows.Forms
 
 Public Class LauncherSettings
     Public Property GameName As String = "123"
-    Public Property Password As String = ""
     Public Property OnlineLogin As Boolean
     Public Property AutoMemory As Boolean = True
     Public Property MemoryMb As Integer = 1024
@@ -17,10 +17,10 @@ Public Class LauncherSettings
     Public Property DebugMode As Boolean
 End Class
 
-''' <summary>游戏启动/更新后端的预留接口。后续接入启动核心时实现此接口并替换 LauncherApi.Backend。</summary>
+''' <summary>游戏启动/更新后端接口。后续可替换为其他启动核心。</summary>
 Public Interface IGameLauncher
     Function GetVersions() As IReadOnlyList(Of String)
-    Sub Launch(version As String)
+    Function LaunchAsync(version As String, progress As IProgress(Of String)) As Task
     Sub UpdateGame(kind As String, version As String)
     Sub UpdateSounds()
 End Interface
@@ -29,11 +29,15 @@ Public NotInheritable Class LauncherApi
     Private Sub New()
     End Sub
 
-    Public Shared Property Backend As IGameLauncher = New PlaceholderGameLauncher()
+    Public Shared Property Backend As IGameLauncher = New MinecraftGameLauncher()
+    Public Shared ReadOnly Property Auth As New LittleSkinAuthService()
+    Public Shared Property CurrentAccount As LittleSkinAccount
+
+    Private Shared ReadOnly RunningProcesses As New List(Of Process)
+    Private Shared ReadOnly RunningProcessGate As New Object()
 
     Private Shared ReadOnly SettingsFile As String =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                     "MinecraftLauncher531", "settings.json")
+        Path.Combine(LauncherPaths.DataDirectory, "settings.json")
 
     Public Shared Function LoadSettings() As LauncherSettings
         Try
@@ -84,34 +88,56 @@ Public NotInheritable Class LauncherApi
 
     Public Shared ReadOnly Property MinecraftDirectory As String
         Get
-            Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft")
+            Return LauncherPaths.MinecraftDirectory
         End Get
     End Property
-End Class
 
-Friend Class PlaceholderGameLauncher
-    Implements IGameLauncher
+    Public Shared Sub RestoreAccount()
+        If CurrentAccount IsNot Nothing Then Return
+        Dim saved = AccountStore.Load()
+        If saved IsNot Nothing AndAlso saved.IsValid Then CurrentAccount = saved
+    End Sub
 
-    Private Shared ReadOnly KnownVersions As String() = {"1.6.4", "1.7.10", "1.8.9", "1.10.2", "1.12.2", "1.16.5", "1.18.2", "1.20.1"}
-
-    Public Function GetVersions() As IReadOnlyList(Of String) Implements IGameLauncher.GetVersions
-        Return KnownVersions
+    Public Shared Function SetAccount(account As LittleSkinAccount) As Boolean
+        CurrentAccount = account
+        If account IsNot Nothing AndAlso account.IsValid Then
+            Return AccountStore.Save(account)
+        End If
+        AccountStore.Clear()
+        Return True
     End Function
 
-    Public Sub Launch(version As String) Implements IGameLauncher.Launch
-        ' TODO: 接入游戏启动核心（Java、参数、账户、Forge 等）。
-        MessageBox.Show("启动接口已预留，后续接入启动核心。" & vbCrLf & "当前版本：" & version,
-                        "启动游戏", MessageBoxButtons.OK, MessageBoxIcon.Information)
+    Public Shared Sub SignOut()
+        CurrentAccount = Nothing
+        AccountStore.Clear()
     End Sub
 
-    Public Sub UpdateGame(kind As String, version As String) Implements IGameLauncher.UpdateGame
-        ' TODO: 接入版本下载与完整性校验。
-        MessageBox.Show("更新接口已预留。" & vbCrLf & "类型：" & kind & vbCrLf & "版本：" & version,
-                        "更新游戏", MessageBoxButtons.OK, MessageBoxIcon.Information)
+    Public Shared Sub RegisterRunningProcess(process As Process)
+        SyncLock RunningProcessGate
+            RunningProcesses.Add(process)
+        End SyncLock
     End Sub
 
-    Public Sub UpdateSounds() Implements IGameLauncher.UpdateSounds
-        ' TODO: 接入声音资源下载。
-        MessageBox.Show("更新声音文件接口已预留。", "更新声音", MessageBoxButtons.OK, MessageBoxIcon.Information)
+    Public Shared Function HasRunningGame() As Boolean
+        SyncLock RunningProcessGate
+            For index As Integer = RunningProcesses.Count - 1 To 0 Step -1
+                Dim item = RunningProcesses(index)
+                Dim running As Boolean
+                Try
+                    running = Not item.HasExited
+                Catch
+                    running = False
+                End Try
+                If Not running Then RunningProcesses.RemoveAt(index)
+            Next
+            Return RunningProcesses.Count > 0
+        End SyncLock
+    End Function
+
+    Public Shared Sub UnregisterRunningProcess(process As Process)
+        SyncLock RunningProcessGate
+            RunningProcesses.Remove(process)
+        End SyncLock
+        process.Dispose()
     End Sub
 End Class
