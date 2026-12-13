@@ -50,7 +50,7 @@ dotnet build MCLauncher.vbproj -c Release
 
 发布工作流会生成自包含单文件版 `MCLauncher.exe`，普通用户运行 Release 包不需要额外安装 .NET；本地开发调试仍需要 .NET 10 SDK。
 
-主页显示的版本号来自 `MCLauncher.vbproj` 的 `<Version>`，构建时自动带入；发布标签需与之一致（例如 `5.0.0` 对应标签 `v5.0.0`）。GitHub Actions 发布时会用标签或手动输入的版本覆盖程序版本号，本地 Debug 构建继续使用项目文件中的版本。
+主页显示的版本号来自 `MCLauncher.vbproj` 的 `<Version>`，构建时自动带入；发布标签需与之一致（例如 `5.1.1` 对应标签 `v5.1.1`）。GitHub Actions 发布时会用标签或手动输入的版本覆盖程序版本号，并传入 `OfficialBuild=true`；**本地构建不传该参数，主页显示 `DEBUG`，且不会自动检查更新**。
 
 自动更新使用 GitHub Release：启动时检查最新 Release，只有发现更高版本才询问；断网或 API 不可达时静默跳过。更新包下载失败时可以改用公共 GitHub 代理站重试，不会强制更新。
 

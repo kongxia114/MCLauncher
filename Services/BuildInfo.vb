@@ -18,7 +18,13 @@ Public NotInheritable Class BuildInfo
         End Get
     End Property
 
+#If OFFICIAL_BUILD Then
     Public Shared ReadOnly Property DisplayName As String = "MineCraft Launcher 忘却的旋律 (经典复刻版) v" & Version
+    Public Shared ReadOnly Property IsOfficialBuild As Boolean = True
+#Else
+    Public Shared ReadOnly Property DisplayName As String = "MineCraft Launcher 忘却的旋律 (经典复刻版) DEBUG"
+    Public Shared ReadOnly Property IsOfficialBuild As Boolean = False
+#End If
 
     Public Shared ReadOnly Property CurrentVersion As Version
         Get

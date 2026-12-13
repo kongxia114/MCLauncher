@@ -14,6 +14,14 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(OfficialBuild)' == 'true' And '$(DefineConstants)' == ''">
+    <DefineConstants>OFFICIAL_BUILD</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(OfficialBuild)' == 'true' And '$(DefineConstants)' != ''">
+    <DefineConstants>$(DefineConstants),OFFICIAL_BUILD</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <Import Include="System.Data" />
     <Import Include="System.Drawing" />
