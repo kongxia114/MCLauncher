@@ -393,6 +393,7 @@ Public Class Form1
         Using dlg As New UpdateForm()
             dlg.ShowDialog(Me)
         End Using
+        RefreshVersionList()
     End Sub
 
     Private Sub btnSettings_Click(sender As Object, e As EventArgs) Handles btnSettings.Click

@@ -30,12 +30,17 @@
 - [x] 启动时自动从 LittleSkin 角色档案加载皮肤（由 authlib-injector 完成）
 - [x] 账号令牌使用 Windows DPAPI 加密保存，不保存密码
 - [ ] Microsoft / Mojang 正版登录
-- [ ] 版本下载、资源文件补全
+- [x] 版本安装页：原版 / Fabric / Quilt / Forge / NeoForge / OptiFine（BMCLAPI + 官方安装器）
+- [x] Fabric / Quilt 安装后自动从 Modrinth 选择匹配的 Fabric API 并下载到 mods
+- [ ] NeoForge 1.20.1 专用客户端安装器
+- [ ] 资源文件完整性补全
 - [ ] 皮肤管理界面、多角色选择
 - [x] 离线登录 / 标准离线 UUID
 - [x] 独立游戏日志窗口（半透明天空背景、等级统计、过滤、自动滚动、导出、结束进程）
 - [x] 下载页分类布局与 Mojang / BMCLAPI 自动源切换
 - [x] 社区资源 Modrinth 搜索与下载到用户自选目录（纯文字列表）
+- [x] Modrinth 项目详情：游戏版本/加载器筛选、预览版开关、指定版本文件下载
+- [x] 版本类型筛选（正式版 / 远古版本 / 愚人节版本），完整显示所有版本
 - [ ] 1.7.2 及更早版本的虚拟资源目录适配
 
 ## 🛠️ 开发环境
@@ -73,8 +78,9 @@ dotnet build MCLauncher.vbproj -c Release
    - 1.17 – 1.20.4：Java 17
    - 1.20.5+：Java 21（26.x 使用 Java 25）
 5. Java 路径可直接选择“自动选择（启动时匹配版本）”，也可点“扫描”列出本机已安装 Java 后手动指定；当已选 Java 与版本要求不匹配时，启动器会自动改用兼容版本。
+6. 在下载页双击版本可打开安装页，选择原版、Fabric、Quilt、Forge、NeoForge 或 OptiFine 后安装；Forge/NeoForge/OptiFine 会调用官方安装器，首次安装需要较长时间。
 
-当前版本只启动**已安装**的版本。版本下载和资源文件完整性补全不在本次基础功能范围内；启动时会自动下载缺失的依赖库、natives 和资源索引。
+当前版本已支持从在线列表安装部分版本和加载器；Fabric/Quilt 安装完成后会自动匹配并下载 Fabric API。启动时仍会自动下载缺失的依赖库、natives 和资源索引。NeoForge 1.20.1 的专用客户端安装器尚未接入。
 
 LittleSkin 外置登录依赖 authlib-injector；已在本机 1.7.10 Forge 和 1.20.4 Fabric 环境验证启动链路。1.7.2 及更早版本尚未适配旧版虚拟资源目录，启动器会明确提示不支持，请使用其他启动器或等待后续适配。
 
@@ -103,6 +109,8 @@ My Project/     VB 项目生成文件
 - `Services/Launcher/VersionResolver.vb`：版本 JSON、继承、参数、依赖描述
 - `Services/Launcher/LibraryResolver.vb`：规则过滤、依赖补全、LWJGL natives
 - `Services/Launcher/AssetManager.vb`：资源索引、日志配置
+- `Services/Launcher/LoaderCatalogService.vb`：BMCLAPI / Quilt Meta 加载器目录
+- `Services/Launcher/VersionInstallService.vb`：原版、Fabric、Quilt、Forge、NeoForge 安装
 - `Services/Launcher/LaunchArguments.vb`：命令参数和占位符
 - `Services/Launcher/MinecraftGameLauncher.vb`：启动入口与进程管理
 - `Services/Update/UpdateService.vb`：GitHub Release 检查、下载和退出后替换
@@ -130,4 +138,5 @@ dotnet build MCLauncher.vbproj -c Release
 
 - 感谢当年原作者（忘却的旋律）给游戏社区带来的贡献。
 - 感谢 authlib-injector 与 LittleSkin 提供的外置登录能力。
+- 加载器目录与安装流程参考 PCL-CE（Apache-2.0）与 Mosslight 的公开实现，本项目用 VB.NET 重新实现。
 - 感谢所有为 Minecraft 社区开源生态做出贡献的开发者。
