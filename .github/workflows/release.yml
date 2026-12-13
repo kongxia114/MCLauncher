@@ -89,8 +89,8 @@ jobs:
             throw '缺少 CHANGELOG.md，无法生成 Release 说明'
           }
           $lines = @(Get-Content -LiteralPath $changelog -Encoding utf8)
-          $versionPattern = '^##\s+\[?' + [regex]::Escape($env:VERSION) + '\]?(?:\s|$)'
-          $unreleasedPattern = '^##\s+\[?Unreleased\]?(?:\s|$)'
+          $versionPattern = '^##\s+\[?' + [regex]::Escape($env:VERSION) + '\]?\s*(?:-\s*.*)?$'
+          $unreleasedPattern = '^##\s+\[?Unreleased\]?\s*(?:-\s*.*)?$'
           $start = -1
           $source = ''
           for ($i = 0; $i -lt $lines.Count; $i++) {
