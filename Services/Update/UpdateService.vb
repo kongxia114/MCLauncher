@@ -47,27 +47,17 @@ Public NotInheritable Class UpdateService
 
     ''' <summary>下载和安装的临时工作目录。系统临时目录不可写时回退到程序目录。</summary>
     Public Shared Function CreateUpdateWorkDirectory() As String
-        Dim root As String = ResolveUpdateRoot()
-        Dim folder As String = Path.Combine(root, Guid.NewGuid().ToString("N"))
-        Directory.CreateDirectory(folder)
-        Return folder
-    End Function
-
-    Private Shared Function ResolveUpdateRoot() As String
         Dim custom As String = Environment.GetEnvironmentVariable("MCL_UPDATE_TEMP")
-        If Not String.IsNullOrWhiteSpace(custom) Then
-            Directory.CreateDirectory(custom)
-            Return custom
-        End If
+        Dim candidates As New List(Of String)()
+        If Not String.IsNullOrWhiteSpace(custom) Then candidates.Add(custom)
+        candidates.Add(Path.Combine(Path.GetTempPath(), "MCLauncherUpdate"))
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, ".update-temp"))
 
-        Dim candidates As String() = {
-            Path.Combine(Path.GetTempPath(), "MCLauncherUpdate"),
-            Path.Combine(AppContext.BaseDirectory, ".update-temp")
-        }
-        For Each candidate In candidates
+        For Each root In candidates
             Try
-                Directory.CreateDirectory(candidate)
-                Return candidate
+                Dim folder As String = Path.Combine(root, Guid.NewGuid().ToString("N"))
+                Directory.CreateDirectory(folder)
+                Return folder
             Catch
             End Try
         Next
@@ -211,10 +201,23 @@ Public NotInheritable Class UpdateService
         End Try
     End Function
 
-    ''' <summary>解压更新包并启动一个等待当前进程退出的 PowerShell 更新脚本。</summary>
-    Public Shared Sub StartInstaller(zipPath As String, targetDirectory As String)
+    ''' <summary>解压更新包并启动一个等待当前进程退出的静默更新脚本。会保留用户重命名后的 EXE 文件名。</summary>
+    Public Shared Sub StartInstaller(zipPath As String, targetDirectory As String,
+                                     Optional currentExecutablePath As String = "")
         If Not File.Exists(zipPath) Then Throw New InvalidOperationException("更新包不存在。")
-        If Not File.Exists(Path.Combine(targetDirectory, "MCLauncher.exe")) Then
+
+        Dim currentExe As String = If(String.IsNullOrWhiteSpace(currentExecutablePath),
+                                      Path.Combine(targetDirectory, "MCLauncher.exe"),
+                                      Path.GetFullPath(currentExecutablePath))
+        If Not File.Exists(currentExe) Then
+            Dim fallback As String = Path.Combine(targetDirectory, "MCLauncher.exe")
+            If File.Exists(fallback) Then currentExe = fallback
+        End If
+        If Not File.Exists(currentExe) Then
+            Throw New InvalidOperationException("当前程序文件不存在，无法自动更新。")
+        End If
+        Dim actualTarget As String = Path.GetDirectoryName(currentExe)
+        If String.IsNullOrWhiteSpace(actualTarget) OrElse Not Directory.Exists(actualTarget) Then
             Throw New InvalidOperationException("当前程序目录无效。")
         End If
 
@@ -232,14 +235,14 @@ Public NotInheritable Class UpdateService
         End Try
 
         Dim sourceRoot As String = staging
-        Dim exePath As String = Path.Combine(staging, "MCLauncher.exe")
-        If Not File.Exists(exePath) Then
+        Dim sourceExe As String = Path.Combine(staging, "MCLauncher.exe")
+        If Not File.Exists(sourceExe) Then
             Dim found = Directory.GetFiles(staging, "MCLauncher.exe", SearchOption.AllDirectories).FirstOrDefault()
             If found Is Nothing Then
                 Throw New InvalidOperationException("更新包内没有 MCLauncher.exe。")
             End If
             sourceRoot = Path.GetDirectoryName(found)
-            exePath = found
+            sourceExe = found
         End If
 
         Dim scriptPath As String = Path.Combine(workDirectory, "update.ps1")
@@ -248,16 +251,22 @@ Public NotInheritable Class UpdateService
             "$ErrorActionPreference = 'Stop'" & vbCrLf &
             "$self = $MyInvocation.MyCommand.Path" & vbCrLf &
             "$log = " & PsQuote(logPath) & vbCrLf &
+            "$sourceExe = " & PsQuote(sourceExe) & vbCrLf &
+            "$currentExe = " & PsQuote(currentExe) & vbCrLf &
+            "$tempExe = $currentExe + '.update'" & vbCrLf &
             "try {" & vbCrLf &
             "  while (Get-Process -Id " & Process.GetCurrentProcess().Id.ToString() & " -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }" & vbCrLf &
             "  Start-Sleep -Milliseconds 800" & vbCrLf &
-            "  $args = @(" & PsQuote(sourceRoot) & ", " & PsQuote(targetDirectory) & ", '/E', '/COPY:DAT', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS')" & vbCrLf &
+            "  $args = @(" & PsQuote(sourceRoot) & ", " & PsQuote(actualTarget) & ", '/E', '/COPY:DAT', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/XF', 'MCLauncher.exe')" & vbCrLf &
             "  $copy = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\robocopy.exe') -ArgumentList $args -Wait -PassThru -WindowStyle Hidden" & vbCrLf &
             "  if ($copy.ExitCode -ge 8) { throw ('robocopy 失败，退出码 ' + $copy.ExitCode) }" & vbCrLf &
-            "  Start-Process -FilePath (Join-Path " & PsQuote(targetDirectory) & " 'MCLauncher.exe')" & vbCrLf &
+            "  Copy-Item -LiteralPath $sourceExe -Destination $tempExe -Force" & vbCrLf &
+            "  Move-Item -LiteralPath $tempExe -Destination $currentExe -Force" & vbCrLf &
+            "  Start-Process -FilePath $currentExe" & vbCrLf &
             "  ('更新成功 ' + (Get-Date).ToString('s')) | Set-Content -LiteralPath $log -Encoding UTF8" & vbCrLf &
             "  Remove-Item -LiteralPath " & PsQuote(sourceRoot) & " -Recurse -Force -ErrorAction SilentlyContinue" & vbCrLf &
             "} catch {" & vbCrLf &
+            "  if (Test-Path -LiteralPath $tempExe) { Remove-Item -LiteralPath $tempExe -Force -ErrorAction SilentlyContinue }" & vbCrLf &
             "  (('更新失败 ' + (Get-Date).ToString('s')) + [Environment]::NewLine + ($_ | Out-String)) | Set-Content -LiteralPath $log -Encoding UTF8" & vbCrLf &
             "  Add-Type -AssemblyName System.Windows.Forms" & vbCrLf &
             "  [System.Windows.Forms.MessageBox]::Show(('自动更新安装失败。' + [Environment]::NewLine + '日志：' + $log), '自动更新')" & vbCrLf &

@@ -339,7 +339,7 @@ Public Class Form1
 
             If MessageBox.Show(Me, "更新包已下载，是否现在退出并安装？", "安装更新",
                                MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
-            UpdateService.StartInstaller(downloadedPath, Application.StartupPath)
+            UpdateService.StartInstaller(downloadedPath, Application.StartupPath, Application.ExecutablePath)
             Application.Exit()
         Catch ex As Exception
             MessageBox.Show(Me, "自动更新启动失败：" & ex.Message, "自动更新",

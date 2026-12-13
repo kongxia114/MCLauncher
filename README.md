@@ -1,6 +1,6 @@
 # MCL (MineCraft Launcher) 忘却的旋律启动器 - 经典复刻版
 
-![Version](https://img.shields.io/badge/version-5.1.2-blue.svg)
+![Version](https://img.shields.io/badge/version-5.1.3-blue.svg)
 ![Language](https://img.shields.io/badge/language-VB.NET-purple.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 > 一个基于 VB.NET 编写的 Minecraft 启动器经典复刻项目。致敬经典，慢慢打磨。
@@ -55,6 +55,8 @@ dotnet build MCLauncher.vbproj -c Release
 主页显示的版本号来自 `MCLauncher.vbproj` 的 `<Version>`，构建时自动带入；发布标签需与之一致（例如 `5.1.1` 对应标签 `v5.1.1`）。GitHub Actions 发布时会用标签或手动输入的版本覆盖程序版本号，并传入 `OfficialBuild=true`；**本地构建不传该参数，主页显示 `DEBUG`，且不会自动检查更新**。
 
 自动更新使用 GitHub Release：启动时检查最新 Release，只有发现更高版本才询问；断网或 API 不可达时静默跳过。更新包下载失败时可以改用公共 GitHub 代理站重试，不会强制更新。
+
+更新安装使用隐藏的 PowerShell + robocopy 静默执行，不会弹出 CMD 窗口；会替换**当前正在运行的 exe 文件**并保留用户重命名后的文件名，然后启动同一个路径。
 
 运行生成的 exe 需要安装 [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
 
