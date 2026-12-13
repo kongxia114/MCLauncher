@@ -1,6 +1,6 @@
 # MCL (MineCraft Launcher) 忘却的旋律启动器 - 经典复刻版
 
-![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)
+![Version](https://img.shields.io/badge/version-5.1.1-blue.svg)
 ![Language](https://img.shields.io/badge/language-VB.NET-purple.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 > 一个基于 VB.NET 编写的 Minecraft 启动器经典复刻项目。致敬经典，慢慢打磨。
