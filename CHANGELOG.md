@@ -2,7 +2,7 @@
 
 本文件记录 MCLauncher 的主要更新。发布新版本时，请添加对应的 `## [版本号] - YYYY-MM-DD` 章节；发布工作流会优先读取该章节作为 Release 说明，找不到时回退到 `Unreleased`。
 
-## [Unreleased]
+## [5.2.5]
 
 ### Changed
 
