@@ -20,6 +20,7 @@ Public Class UpdateForm
     Private rbForgeOptiFine As RadioButton
     Private cmbVersion As ComboBox
     Private lstVersions As ListView
+    Private lvCategories As ListView
     Private lblLoading As Label
     Private lblPlaceholder As Label
     Private lblPageTitle As Label
@@ -27,8 +28,9 @@ Public Class UpdateForm
     Private btnRefresh As GlassButton
     Private panelVersionActions As GlassPanel
 
-    Private ReadOnly categoryButtons As New Dictionary(Of String, GlassButton)(StringComparer.Ordinal)
+    Private ReadOnly categoryItems As New Dictionary(Of String, ListViewItem)(StringComparer.Ordinal)
     Private activeCategory As String = "version"
+    Private updatingCategory As Boolean
     Private masterVersionList As New List(Of VersionEntry)
     Private loaded As Boolean
     Private Shared ReadOnly Http As New HttpClient()
@@ -40,7 +42,7 @@ Public Class UpdateForm
     End Class
 
     Public Sub New()
-        MyBase.New("版本更新", New Size(1000, 620))
+        MyBase.New("版本更新", New Size(880, 500))
         Opacity = 0.93
         BuildUi()
         LoadVersionListsAsync()
@@ -56,52 +58,51 @@ Public Class UpdateForm
     End Sub
 
     Private Sub BuildSidebar()
-        Dim sidebar As New GlassPanel With {
+        lvCategories = New ListView With {
+            .View = View.Details,
+            .HeaderStyle = ColumnHeaderStyle.None,
+            .FullRowSelect = True,
+            .MultiSelect = False,
+            .HideSelection = False,
+            .ShowGroups = True,
+            .Font = UiDraw.UIFont(9.0F),
             .Location = New Point(18, 38),
-            .Size = New Size(200, 540),
-            .FillColor = Color.FromArgb(155, 245, 250, 254),
-            .BorderColor = Color.FromArgb(135, 255, 255, 255),
-            .CornerRadius = 6
+            .Size = New Size(150, 260),
+            .BorderStyle = BorderStyle.FixedSingle,
+            .BackColor = Color.FromArgb(250, 252, 253),
+            .ForeColor = Color.FromArgb(44, 58, 70)
         }
-        Controls.Add(sidebar)
-
-        Dim brand As New Label With {
-            .Text = "Minecraft",
-            .AutoSize = True,
-            .Font = UiDraw.UIFont(9.0F, FontStyle.Bold),
-            .ForeColor = Color.FromArgb(44, 65, 84),
-            .BackColor = Color.Transparent,
-            .Location = New Point(18, 18)
-        }
-        sidebar.Controls.Add(brand)
-
-        AddCategoryButton(sidebar, "version", "游戏版本", 48)
-        Dim communityHeader As New Label With {
-            .Text = "社区资源",
-            .AutoSize = True,
-            .Font = UiDraw.UIFont(8.8F, FontStyle.Bold),
-            .ForeColor = Color.FromArgb(52, 72, 90),
-            .BackColor = Color.Transparent,
-            .Location = New Point(18, 104)
-        }
-        sidebar.Controls.Add(communityHeader)
-
-        AddCategoryButton(sidebar, "mods", "模组", 132)
-        AddCategoryButton(sidebar, "modpacks", "整合包", 174)
-        AddCategoryButton(sidebar, "datapacks", "数据包", 216)
-        AddCategoryButton(sidebar, "resourcepacks", "资源包", 258)
-        AddCategoryButton(sidebar, "shaders", "光影包", 300)
+        lvCategories.Columns.Add("分类", 132)
+        Dim minecraftGroup As New ListViewGroup("Minecraft")
+        Dim communityGroup As New ListViewGroup("社区资源")
+        lvCategories.Groups.Add(minecraftGroup)
+        lvCategories.Groups.Add(communityGroup)
+        AddCategoryItem("version", "游戏版本", minecraftGroup)
+        AddCategoryItem("mods", "模组", communityGroup)
+        AddCategoryItem("modpacks", "整合包", communityGroup)
+        AddCategoryItem("datapacks", "数据包", communityGroup)
+        AddCategoryItem("resourcepacks", "资源包", communityGroup)
+        AddCategoryItem("shaders", "光影包", communityGroup)
+        AddHandler lvCategories.SelectedIndexChanged, AddressOf CategorySelected
+        Controls.Add(lvCategories)
 
         Dim note As New Label With {
             .Text = "更多下载内容后续接入",
             .AutoSize = False,
             .Font = UiDraw.UIFont(8.0F),
-            .ForeColor = Color.FromArgb(104, 121, 135),
+            .ForeColor = Color.FromArgb(84, 103, 117),
             .BackColor = Color.Transparent,
-            .Location = New Point(18, 486),
-            .Size = New Size(164, 20)
+            .Location = New Point(18, 308),
+            .Size = New Size(150, 32),
+            .TextAlign = ContentAlignment.TopLeft
         }
-        sidebar.Controls.Add(note)
+        Controls.Add(note)
+    End Sub
+
+    Private Sub AddCategoryItem(key As String, text As String, group As ListViewGroup)
+        Dim item As New ListViewItem(text) With {.Tag = key, .Group = group}
+        lvCategories.Items.Add(item)
+        categoryItems(key) = item
     End Sub
 
     Private Sub BuildHeader()
@@ -111,7 +112,7 @@ Public Class UpdateForm
             .Font = UiDraw.UIFont(11.0F, FontStyle.Bold),
             .ForeColor = Color.FromArgb(39, 57, 73),
             .BackColor = Color.Transparent,
-            .Location = New Point(238, 40)
+            .Location = New Point(182, 36)
         }
         Controls.Add(lblPageTitle)
 
@@ -121,8 +122,8 @@ Public Class UpdateForm
             .Font = UiDraw.UIFont(8.2F),
             .ForeColor = Color.FromArgb(82, 101, 116),
             .BackColor = Color.Transparent,
-            .Location = New Point(238, 70),
-            .Size = New Size(610, 20),
+            .Location = New Point(182, 66),
+            .Size = New Size(560, 20),
             .AutoEllipsis = True
         }
         Controls.Add(lblSourceStatus)
@@ -131,8 +132,8 @@ Public Class UpdateForm
             .Text = "刷新",
             .Font = UiDraw.UIFont(8.5F),
             .ForeColor = Color.FromArgb(33, 50, 64),
-            .Location = New Point(870, 38),
-            .Size = New Size(98, 30),
+            .Location = New Point(766, 34),
+            .Size = New Size(96, 30),
             .FillColor = Color.FromArgb(255, 247, 250, 252),
             .HoverFillColor = Color.FromArgb(255, 249, 252, 254),
             .PressedFillColor = Color.FromArgb(255, 213, 226, 235),
@@ -151,16 +152,16 @@ Public Class UpdateForm
             .HideSelection = False,
             .HeaderStyle = ColumnHeaderStyle.Nonclickable,
             .Font = UiDraw.UIFont(9.0F),
-            .Location = New Point(238, 100),
-            .Size = New Size(730, 380),
+            .Location = New Point(182, 94),
+            .Size = New Size(680, 290),
             .BorderStyle = BorderStyle.FixedSingle,
             .BackColor = Color.FromArgb(250, 252, 253),
             .ForeColor = Color.FromArgb(44, 58, 70)
         }
-        lstVersions.Columns.Add("版本", 100)
-        lstVersions.Columns.Add("名称", 220)
-        lstVersions.Columns.Add("更新时间", 120)
-        lstVersions.Columns.Add("简介", 270)
+        lstVersions.Columns.Add("版本", 90)
+        lstVersions.Columns.Add("名称", 210)
+        lstVersions.Columns.Add("更新时间", 110)
+        lstVersions.Columns.Add("简介", 250)
         AddHandler lstVersions.SelectedIndexChanged, AddressOf VersionSelected
         Controls.Add(lstVersions)
 
@@ -171,8 +172,8 @@ Public Class UpdateForm
             .Font = UiDraw.UIFont(9.0F),
             .ForeColor = Color.FromArgb(58, 80, 98),
             .BackColor = Color.Transparent,
-            .Location = New Point(238, 100),
-            .Size = New Size(730, 380),
+            .Location = New Point(182, 94),
+            .Size = New Size(680, 290),
             .Visible = True
         }
         Controls.Add(lblLoading)
@@ -184,8 +185,8 @@ Public Class UpdateForm
             .Font = UiDraw.UIFont(10.0F),
             .ForeColor = Color.FromArgb(72, 92, 108),
             .BackColor = Color.Transparent,
-            .Location = New Point(238, 100),
-            .Size = New Size(730, 380),
+            .Location = New Point(182, 94),
+            .Size = New Size(680, 290),
             .Visible = False
         }
         Controls.Add(lblPlaceholder)
@@ -193,30 +194,30 @@ Public Class UpdateForm
 
     Private Sub BuildVersionActions()
         panelVersionActions = New GlassPanel With {
-            .Location = New Point(238, 494),
-            .Size = New Size(730, 78),
+            .Location = New Point(182, 398),
+            .Size = New Size(680, 78),
             .FillColor = Color.FromArgb(214, 255, 255, 255),
             .BorderColor = Color.FromArgb(120, 255, 255, 255),
             .CornerRadius = 5
         }
         Controls.Add(panelVersionActions)
 
-        rbSimple = AddRadio(panelVersionActions, "简单整合", 14, 22, True)
-        rbVanilla = AddRadio(panelVersionActions, "官方原版", 112, 22, False)
-        rbForge = AddRadio(panelVersionActions, "Forge", 210, 22, False)
-        rbForgeOptiFine = AddRadio(panelVersionActions, "Forge+OptiFine", 286, 22, False)
+        rbSimple = AddRadio(panelVersionActions, "简单整合", 8, 22, True)
+        rbVanilla = AddRadio(panelVersionActions, "官方原版", 92, 22, False)
+        rbForge = AddRadio(panelVersionActions, "Forge", 175, 22, False)
+        rbForgeOptiFine = AddRadio(panelVersionActions, "Forge+OptiFine", 248, 22, False)
 
         cmbVersion = New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList,
             .FlatStyle = FlatStyle.Flat,
             .Font = UiDraw.UIFont(9.0F),
-            .Location = New Point(420, 17),
-            .Size = New Size(100, 25)
+            .Location = New Point(350, 17),
+            .Size = New Size(90, 25)
         }
         panelVersionActions.Controls.Add(cmbVersion)
 
-        Dim btnSounds As GlassButton = AddButton(panelVersionActions, "补全文件", 530, 15, 100)
-        Dim btnUpdate As GlassButton = AddButton(panelVersionActions, "下载游戏", 638, 15, 90, True)
+        Dim btnSounds As GlassButton = AddButton(panelVersionActions, "补全文件", 450, 15, 90)
+        Dim btnUpdate As GlassButton = AddButton(panelVersionActions, "下载游戏", 548, 15, 90, True)
         AddHandler btnSounds.Click, Sub(sender, e) LauncherApi.Backend.UpdateSounds()
         AddHandler btnUpdate.Click, AddressOf UpdateGame
     End Sub
@@ -228,31 +229,18 @@ Public Class UpdateForm
             .Font = UiDraw.UIFont(8.0F),
             .ForeColor = Color.FromArgb(84, 101, 115),
             .BackColor = Color.Transparent,
-            .Location = New Point(238, 586),
-            .Size = New Size(730, 20),
+            .Location = New Point(182, 482),
+            .Size = New Size(680, 16),
             .AutoEllipsis = True
         }
         Controls.Add(footer)
     End Sub
 
-    Private Function AddCategoryButton(parent As Control, key As String, text As String, y As Integer) As GlassButton
-        Dim button As New GlassButton With {
-            .Text = text,
-            .Font = UiDraw.UIFont(9.0F),
-            .ForeColor = Color.FromArgb(38, 56, 72),
-            .Location = New Point(18, y),
-            .Size = New Size(164, 34),
-            .FillColor = Color.FromArgb(210, 255, 255, 255),
-            .HoverFillColor = Color.FromArgb(255, 250, 253, 255),
-            .PressedFillColor = Color.FromArgb(255, 218, 230, 238),
-            .BorderColor = Color.FromArgb(255, 157, 178, 194),
-            .CornerRadius = 4
-        }
-        AddHandler button.Click, Sub(sender, e) SwitchCategory(key, True)
-        parent.Controls.Add(button)
-        categoryButtons(key) = button
-        Return button
-    End Function
+    Private Sub CategorySelected(sender As Object, e As EventArgs)
+        If updatingCategory OrElse lvCategories.SelectedItems.Count = 0 Then Return
+        Dim key As String = TryCast(lvCategories.SelectedItems(0).Tag, String)
+        If Not String.IsNullOrWhiteSpace(key) Then SwitchCategory(key, True)
+    End Sub
 
     Private Sub SwitchCategory(key As String, userInitiated As Boolean)
         activeCategory = key
@@ -283,12 +271,19 @@ Public Class UpdateForm
     End Function
 
     Private Sub UpdateCategorySelection()
-        For Each pair In categoryButtons
-            Dim selected = String.Equals(pair.Key, activeCategory, StringComparison.Ordinal)
-            pair.Value.FillColor = If(selected, Color.FromArgb(255, 224, 239, 249), Color.FromArgb(210, 255, 255, 255))
-            pair.Value.ForeColor = If(selected, Color.FromArgb(28, 86, 124), Color.FromArgb(38, 56, 72))
-            pair.Value.Font = UiDraw.UIFont(9.0F, If(selected, FontStyle.Bold, FontStyle.Regular))
-        Next
+        updatingCategory = True
+        Try
+            For Each pair In categoryItems
+                Dim selected = String.Equals(pair.Key, activeCategory, StringComparison.Ordinal)
+                pair.Value.Selected = selected
+                If selected Then
+                    pair.Value.Focused = True
+                    lvCategories.EnsureVisible(pair.Value.Index)
+                End If
+            Next
+        Finally
+            updatingCategory = False
+        End Try
     End Sub
 
     Private Sub RefreshListClicked(sender As Object, e As EventArgs)
