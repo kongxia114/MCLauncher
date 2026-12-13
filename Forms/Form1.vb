@@ -121,7 +121,7 @@ Public Class Form1
 
         btnLaunch = New GlassButton With {
             .Text = "启动游戏",
-            .Font = UiDraw.UIFont(16.5F, FontStyle.Bold),
+            .Font = UiDraw.UIFont(14.5F, FontStyle.Bold),
             .ForeColor = Color.FromArgb(28, 39, 48),
             .FillColor = Color.FromArgb(255, 247, 250, 252),
             .HoverFillColor = Color.FromArgb(255, 255, 255, 255),
@@ -135,7 +135,7 @@ Public Class Form1
 
         btnUpdate = New GlassButton With {
             .Text = "下载游戏",
-            .Font = UiDraw.UIFont(8.5F),
+            .Font = UiDraw.UIFont(7.5F),
             .ForeColor = Color.FromArgb(35, 48, 58),
             .FillColor = Color.FromArgb(255, 232, 240, 246),
             .HoverFillColor = Color.FromArgb(255, 249, 252, 254),
@@ -149,7 +149,7 @@ Public Class Form1
 
         btnSettings = New GlassButton With {
             .Text = "设置",
-            .Font = UiDraw.UIFont(8.5F),
+            .Font = UiDraw.UIFont(7.5F),
             .ForeColor = Color.FromArgb(35, 48, 58),
             .FillColor = Color.FromArgb(255, 232, 240, 246),
             .HoverFillColor = Color.FromArgb(255, 249, 252, 254),
@@ -164,7 +164,7 @@ Public Class Form1
         cmbVersion = New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList,
             .FlatStyle = FlatStyle.Flat,
-            .Font = UiDraw.UIFont(8.5F),
+            .Font = UiDraw.UIFont(7.5F),
             .BackColor = Color.FromArgb(250, 252, 253),
             .ForeColor = Color.FromArgb(35, 48, 58),
             .Location = New Point(8, 94),
@@ -174,7 +174,7 @@ Public Class Form1
         RefreshVersionList()
         btnOpenDir = New Label With {
             .Text = "打开目录",
-            .Font = UiDraw.UIFont(9.0F),
+            .Font = UiDraw.UIFont(8.0F),
             .ForeColor = Color.FromArgb(30, 45, 57),
             .BackColor = Color.Transparent,
             .TextAlign = ContentAlignment.MiddleCenter,
@@ -189,7 +189,6 @@ Public Class Form1
 
         lblFooter = New LinkLabel With {
             .Text = BuildInfo.DisplayName,
-            .Font = UiDraw.UIFont(8.0F),
             .ForeColor = Color.FromArgb(245, 250, 253),
             .LinkColor = Color.FromArgb(245, 250, 253),
             .ActiveLinkColor = Color.FromArgb(207, 232, 249),
@@ -199,7 +198,8 @@ Public Class Form1
             .AutoSize = True,
             .Location = New Point(10, 432),
             .UseMnemonic = False,
-            .Cursor = Cursors.Hand
+            .Cursor = Cursors.Hand,
+            .Font = UiDraw.UIFont(7.0F)
         }
         AddHandler lblFooter.LinkClicked, AddressOf FooterLinkClicked
         Me.Controls.Add(lblFooter)
