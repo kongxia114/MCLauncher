@@ -7,6 +7,7 @@ Imports System.Threading.Tasks
 Public Class Form1
     Private Const WindowWidth As Integer = 900
     Private Const WindowHeight As Integer = 563
+    Private Const DesignScale As Single = 1.25F
 
     Private WithEvents btnLaunch As GlassButton
     Private WithEvents btnUpdate As GlassButton
@@ -39,10 +40,33 @@ Public Class Form1
         End Try
         LauncherApi.RestoreAccount()
         BuildUi()
+        ScaleMainControls()
         UpdateFooter()
         ApplyRoundedRegion()
         CenterOnWorkingScreen()
         AddHandler Me.Shown, AddressOf Form1_Shown
+    End Sub
+
+    Private Sub ScaleMainControls()
+        For Each control As Control In Me.Controls
+            ScaleControlTree(control)
+        Next
+    End Sub
+
+    Private Sub ScaleControlTree(control As Control)
+        If control Is Nothing Then Return
+        Dim oldFont As Font = control.Font
+        If oldFont IsNot Nothing Then
+            control.Font = New Font(oldFont.FontFamily, oldFont.Size * DesignScale,
+                                    oldFont.Style, oldFont.Unit, oldFont.GdiCharSet, oldFont.GdiVerticalFont)
+        End If
+        control.Location = New Point(CInt(Math.Round(control.Left * DesignScale)),
+                                     CInt(Math.Round(control.Top * DesignScale)))
+        control.Size = New Size(CInt(Math.Round(control.Width * DesignScale)),
+                                 CInt(Math.Round(control.Height * DesignScale)))
+        For Each child As Control In control.Controls
+            ScaleControlTree(child)
+        Next
     End Sub
 
     Private Sub CenterOnWorkingScreen()
@@ -76,7 +100,7 @@ Public Class Form1
             .ForeColor = Color.FromArgb(244, 249, 252),
             .BackColor = Color.Transparent,
             .TextAlign = ContentAlignment.MiddleCenter,
-            .Location = New Point(WindowWidth - 38, 4),
+            .Location = New Point(682, 4),
             .Size = New Size(30, 28),
             .Cursor = Cursors.Hand,
             .UseMnemonic = False
@@ -87,7 +111,7 @@ Public Class Form1
         AddHandler btnClose.MouseLeave, Sub(sender, e) btnClose.ForeColor = Color.FromArgb(244, 249, 252)
 
         panelMain = New GlassPanel With {
-            .Location = New Point(WindowWidth - 278 - 18, WindowHeight - 136 - 14),
+            .Location = New Point(424, 300),
             .Size = New Size(278, 136),
             .FillColor = Color.Transparent,
             .BorderColor = Color.Transparent,
@@ -173,7 +197,7 @@ Public Class Form1
             .LinkBehavior = LinkBehavior.HoverUnderline,
             .BackColor = Color.Transparent,
             .AutoSize = True,
-            .Location = New Point(10, WindowHeight - 18),
+            .Location = New Point(10, 432),
             .UseMnemonic = False,
             .Cursor = Cursors.Hand
         }
