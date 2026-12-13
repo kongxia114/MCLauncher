@@ -83,7 +83,7 @@ Public Class UpdateForm
             .ShowGroups = True,
             .Font = UiDraw.UIFont(9.0F),
             .Location = New Point(18, 38),
-            .Size = New Size(150, 260),
+            .Size = New Size(150, 442),
             .BorderStyle = BorderStyle.FixedSingle,
             .BackColor = Color.FromArgb(250, 252, 253),
             .ForeColor = Color.FromArgb(44, 58, 70)
@@ -101,18 +101,6 @@ Public Class UpdateForm
         AddCategoryItem("shaders", "光影包", communityGroup)
         AddHandler lvCategories.SelectedIndexChanged, AddressOf CategorySelected
         Controls.Add(lvCategories)
-
-        Dim note As New Label With {
-            .Text = "社区资源来自 Modrinth，仅显示文字信息",
-            .AutoSize = False,
-            .Font = UiDraw.UIFont(8.0F),
-            .ForeColor = Color.FromArgb(84, 103, 117),
-            .BackColor = Color.Transparent,
-            .Location = New Point(18, 308),
-            .Size = New Size(150, 48),
-            .TextAlign = ContentAlignment.TopLeft
-        }
-        Controls.Add(note)
     End Sub
 
     Private Sub AddCategoryItem(key As String, text As String, group As ListViewGroup)
