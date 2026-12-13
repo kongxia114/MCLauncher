@@ -1,11 +1,11 @@
+Imports System.Collections.Generic
 Imports System.Drawing
-Imports System.Windows.Forms
+Imports System.Globalization
+Imports System.Linq
 Imports System.Net.Http
 Imports System.Text.Json
-Imports System.Linq
 Imports System.Threading.Tasks
-Imports System.Collections.Generic
-Imports System.Globalization
+Imports System.Windows.Forms
 
 Public Class UpdateForm
     Inherits LauncherDialog
@@ -21,64 +21,118 @@ Public Class UpdateForm
     Private cmbVersion As ComboBox
     Private lstVersions As ListView
     Private lblLoading As Label
-
-    Private cmbSourceFilter As ComboBox
+    Private lblPlaceholder As Label
+    Private lblPageTitle As Label
+    Private lblSourceStatus As Label
     Private btnRefresh As GlassButton
+    Private panelVersionActions As GlassPanel
 
+    Private ReadOnly categoryButtons As New Dictionary(Of String, GlassButton)(StringComparer.Ordinal)
+    Private activeCategory As String = "version"
     Private masterVersionList As New List(Of VersionEntry)
+    Private loaded As Boolean
     Private Shared ReadOnly Http As New HttpClient()
 
+    Private Class VersionEntry
+        Public Property Source As String
+        Public Property Version As String
+        Public Property ReleaseTime As String
+    End Class
+
     Public Sub New()
-        ' 窗口高度加到 460
-        MyBase.New("版本更新", New Size(820, 460))
+        MyBase.New("版本更新", New Size(1000, 620))
         Opacity = 0.93
         BuildUi()
+        LoadVersionListsAsync()
     End Sub
 
     Private Sub BuildUi()
-        ' ================= 顶部区域 =================
-        ' 整体下移 15px 以避开标题栏的干扰
+        BuildSidebar()
+        BuildHeader()
+        BuildVersionList()
+        BuildVersionActions()
+        BuildFooter()
+        SwitchCategory("version", False)
+    End Sub
 
-        ' 第一行：左侧标题
-        Dim listTitle As New Label With {
-            .Text = "原版版本列表",
+    Private Sub BuildSidebar()
+        Dim sidebar As New GlassPanel With {
+            .Location = New Point(18, 38),
+            .Size = New Size(200, 540),
+            .FillColor = Color.FromArgb(155, 245, 250, 254),
+            .BorderColor = Color.FromArgb(135, 255, 255, 255),
+            .CornerRadius = 6
+        }
+        Controls.Add(sidebar)
+
+        Dim brand As New Label With {
+            .Text = "Minecraft",
             .AutoSize = True,
-            .Font = UiDraw.UIFont(10.0F, FontStyle.Bold),
-            .ForeColor = Color.FromArgb(42, 59, 74),
+            .Font = UiDraw.UIFont(9.0F, FontStyle.Bold),
+            .ForeColor = Color.FromArgb(44, 65, 84),
             .BackColor = Color.Transparent,
-            .Location = New Point(18, 32) ' Y = 32
+            .Location = New Point(18, 18)
         }
-        Controls.Add(listTitle)
+        sidebar.Controls.Add(brand)
 
-        ' 第一行：右侧过滤组件（左对齐排布，不再靠右）
-        Dim lblSource As New Label With {
-            .Text = "下载源:",
+        AddCategoryButton(sidebar, "version", "游戏版本", 48)
+        Dim communityHeader As New Label With {
+            .Text = "社区资源",
             .AutoSize = True,
-            .Font = UiDraw.UIFont(8.5F),
-            .ForeColor = Color.FromArgb(99, 114, 127),
+            .Font = UiDraw.UIFont(8.8F, FontStyle.Bold),
+            .ForeColor = Color.FromArgb(52, 72, 90),
             .BackColor = Color.Transparent,
-            .Location = New Point(480, 35) ' 位于标题右侧
+            .Location = New Point(18, 104)
         }
-        Controls.Add(lblSource)
+        sidebar.Controls.Add(communityHeader)
 
-        cmbSourceFilter = New ComboBox With {
-            .DropDownStyle = ComboBoxStyle.DropDownList,
-            .FlatStyle = FlatStyle.Flat,
-            .Font = UiDraw.UIFont(9.0F),
-            .Location = New Point(535, 31),
-            .Size = New Size(120, 25)
+        AddCategoryButton(sidebar, "mods", "模组", 132)
+        AddCategoryButton(sidebar, "modpacks", "整合包", 174)
+        AddCategoryButton(sidebar, "datapacks", "数据包", 216)
+        AddCategoryButton(sidebar, "resourcepacks", "资源包", 258)
+        AddCategoryButton(sidebar, "shaders", "光影包", 300)
+
+        Dim note As New Label With {
+            .Text = "更多下载内容后续接入",
+            .AutoSize = False,
+            .Font = UiDraw.UIFont(8.0F),
+            .ForeColor = Color.FromArgb(104, 121, 135),
+            .BackColor = Color.Transparent,
+            .Location = New Point(18, 486),
+            .Size = New Size(164, 20)
         }
-        cmbSourceFilter.Items.AddRange({"全部显示", "Mojang 官方", "BMCLAPI 镜像"})
-        cmbSourceFilter.SelectedIndex = 0
-        AddHandler cmbSourceFilter.SelectedIndexChanged, AddressOf FilterVersions
-        Controls.Add(cmbSourceFilter)
+        sidebar.Controls.Add(note)
+    End Sub
+
+    Private Sub BuildHeader()
+        lblPageTitle = New Label With {
+            .Text = "Minecraft 版本列表",
+            .AutoSize = True,
+            .Font = UiDraw.UIFont(11.0F, FontStyle.Bold),
+            .ForeColor = Color.FromArgb(39, 57, 73),
+            .BackColor = Color.Transparent,
+            .Location = New Point(238, 40)
+        }
+        Controls.Add(lblPageTitle)
+
+        lblSourceStatus = New Label With {
+            .Text = "下载源：自动获取中...",
+            .AutoSize = False,
+            .Font = UiDraw.UIFont(8.2F),
+            .ForeColor = Color.FromArgb(82, 101, 116),
+            .BackColor = Color.Transparent,
+            .Location = New Point(238, 70),
+            .Size = New Size(610, 20),
+            .AutoEllipsis = True
+        }
+        Controls.Add(lblSourceStatus)
 
         btnRefresh = New GlassButton With {
             .Text = "刷新",
             .Font = UiDraw.UIFont(8.5F),
             .ForeColor = Color.FromArgb(33, 50, 64),
-            .Location = New Point(670, 29),
-            .Size = New Size(73, 28),
+            .Location = New Point(870, 38),
+            .Size = New Size(98, 30),
             .FillColor = Color.FromArgb(255, 247, 250, 252),
             .HoverFillColor = Color.FromArgb(255, 249, 252, 254),
             .PressedFillColor = Color.FromArgb(255, 213, 226, 235),
@@ -87,19 +141,9 @@ Public Class UpdateForm
         }
         AddHandler btnRefresh.Click, AddressOf RefreshListClicked
         Controls.Add(btnRefresh)
+    End Sub
 
-        ' 第二行：左侧提示
-        Dim listHint As New Label With {
-            .Text = "按发布时间降序排列，最多加载 " & MaxVersionsToShow & " 个版本。",
-            .AutoSize = True,
-            .Font = UiDraw.UIFont(8.0F),
-            .ForeColor = Color.FromArgb(99, 114, 127),
-            .BackColor = Color.Transparent,
-            .Location = New Point(18, 58) ' Y = 58
-        }
-        Controls.Add(listHint)
-
-        ' ================= 列表区域 =================
+    Private Sub BuildVersionList()
         lstVersions = New ListView With {
             .View = View.Details,
             .FullRowSelect = True,
@@ -107,82 +151,154 @@ Public Class UpdateForm
             .HideSelection = False,
             .HeaderStyle = ColumnHeaderStyle.Nonclickable,
             .Font = UiDraw.UIFont(9.0F),
-            .Location = New Point(18, 85), ' Y = 85
-            .Size = New Size(766, 250),    ' 高度 250
+            .Location = New Point(238, 100),
+            .Size = New Size(730, 380),
             .BorderStyle = BorderStyle.FixedSingle,
             .BackColor = Color.FromArgb(250, 252, 253),
             .ForeColor = Color.FromArgb(44, 58, 70)
         }
-        ' 【修复】“源”列加宽到 90，确保 BMCLAPI 不被截断
-        lstVersions.Columns.Add("源", 90)
-        lstVersions.Columns.Add("版本", 90)
-        lstVersions.Columns.Add("名称", 160)
+        lstVersions.Columns.Add("版本", 100)
+        lstVersions.Columns.Add("名称", 220)
         lstVersions.Columns.Add("更新时间", 120)
-        lstVersions.Columns.Add("简介", 300)
-        Controls.Add(lstVersions)
+        lstVersions.Columns.Add("简介", 270)
         AddHandler lstVersions.SelectedIndexChanged, AddressOf VersionSelected
+        Controls.Add(lstVersions)
 
         lblLoading = New Label With {
-            .Text = "正在获取版本列表，请稍候…",
+            .Text = "正在自动获取版本列表，请稍候...",
             .AutoSize = False,
             .TextAlign = ContentAlignment.MiddleCenter,
             .Font = UiDraw.UIFont(9.0F),
-            .ForeColor = Color.FromArgb(60, 82, 100),
+            .ForeColor = Color.FromArgb(58, 80, 98),
             .BackColor = Color.Transparent,
-            .Location = New Point(18, 85),
-            .Size = New Size(766, 250),
+            .Location = New Point(238, 100),
+            .Size = New Size(730, 380),
             .Visible = True
         }
         Controls.Add(lblLoading)
-        lblLoading.BringToFront()
 
-        ' ================= 底部操作面板 =================
-        Dim panel As New GlassPanel With {
-            .Location = New Point(18, 348), ' Y = 348
-            .Size = New Size(766, 62),
+        lblPlaceholder = New Label With {
+            .Text = "该分类将在后续版本接入",
+            .AutoSize = False,
+            .TextAlign = ContentAlignment.MiddleCenter,
+            .Font = UiDraw.UIFont(10.0F),
+            .ForeColor = Color.FromArgb(72, 92, 108),
+            .BackColor = Color.Transparent,
+            .Location = New Point(238, 100),
+            .Size = New Size(730, 380),
+            .Visible = False
+        }
+        Controls.Add(lblPlaceholder)
+    End Sub
+
+    Private Sub BuildVersionActions()
+        panelVersionActions = New GlassPanel With {
+            .Location = New Point(238, 494),
+            .Size = New Size(730, 78),
             .FillColor = Color.FromArgb(214, 255, 255, 255),
             .BorderColor = Color.FromArgb(120, 255, 255, 255),
             .CornerRadius = 5
         }
-        Controls.Add(panel)
+        Controls.Add(panelVersionActions)
 
-        rbSimple = AddRadio(panel, "简单整合", 14, 20, True)
-        rbVanilla = AddRadio(panel, "官方原版", 112, 20, False)
-        rbForge = AddRadio(panel, "Forge", 210, 20, False)
-        rbForgeOptiFine = AddRadio(panel, "Forge+OptiFine", 286, 20, False)
+        rbSimple = AddRadio(panelVersionActions, "简单整合", 14, 22, True)
+        rbVanilla = AddRadio(panelVersionActions, "官方原版", 112, 22, False)
+        rbForge = AddRadio(panelVersionActions, "Forge", 210, 22, False)
+        rbForgeOptiFine = AddRadio(panelVersionActions, "Forge+OptiFine", 286, 22, False)
 
         cmbVersion = New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList,
             .FlatStyle = FlatStyle.Flat,
             .Font = UiDraw.UIFont(9.0F),
-            .Location = New Point(420, 15),
+            .Location = New Point(420, 17),
             .Size = New Size(100, 25)
         }
-        panel.Controls.Add(cmbVersion)
+        panelVersionActions.Controls.Add(cmbVersion)
 
-        Dim btnSounds As GlassButton = AddButton(panel, "补全文件", 535, 13, 116)
-        Dim btnUpdate As GlassButton = AddButton(panel, "下载游戏", 658, 13, 94, True)
+        Dim btnSounds As GlassButton = AddButton(panelVersionActions, "补全文件", 530, 15, 100)
+        Dim btnUpdate As GlassButton = AddButton(panelVersionActions, "下载游戏", 638, 15, 90, True)
         AddHandler btnSounds.Click, Sub(sender, e) LauncherApi.Backend.UpdateSounds()
         AddHandler btnUpdate.Click, AddressOf UpdateGame
+    End Sub
 
-        Dim status As New Label With {
-            .Text = "更新接口已预留，后续接入下载、校验与进度显示。",
-            .AutoSize = True,
+    Private Sub BuildFooter()
+        Dim footer As New Label With {
+            .Text = "版本列表会自动在 Mojang 与 BMCLAPI 之间选择可用源；模组版本安装方式后续接入。",
+            .AutoSize = False,
             .Font = UiDraw.UIFont(8.0F),
-            .ForeColor = Color.FromArgb(104, 119, 132),
+            .ForeColor = Color.FromArgb(84, 101, 115),
             .BackColor = Color.Transparent,
-            .Location = New Point(18, 425) ' Y = 425
+            .Location = New Point(238, 586),
+            .Size = New Size(730, 20),
+            .AutoEllipsis = True
         }
-        Controls.Add(status)
+        Controls.Add(footer)
+    End Sub
 
-        ShowFallbackData()
-        LoadVersionListsAsync()
+    Private Function AddCategoryButton(parent As Control, key As String, text As String, y As Integer) As GlassButton
+        Dim button As New GlassButton With {
+            .Text = text,
+            .Font = UiDraw.UIFont(9.0F),
+            .ForeColor = Color.FromArgb(38, 56, 72),
+            .Location = New Point(18, y),
+            .Size = New Size(164, 34),
+            .FillColor = Color.FromArgb(210, 255, 255, 255),
+            .HoverFillColor = Color.FromArgb(255, 250, 253, 255),
+            .PressedFillColor = Color.FromArgb(255, 218, 230, 238),
+            .BorderColor = Color.FromArgb(255, 157, 178, 194),
+            .CornerRadius = 4
+        }
+        AddHandler button.Click, Sub(sender, e) SwitchCategory(key, True)
+        parent.Controls.Add(button)
+        categoryButtons(key) = button
+        Return button
+    End Function
+
+    Private Sub SwitchCategory(key As String, userInitiated As Boolean)
+        activeCategory = key
+        Dim isVersion = String.Equals(key, "version", StringComparison.Ordinal)
+        lstVersions.Visible = isVersion AndAlso loaded
+        lblLoading.Visible = isVersion AndAlso Not loaded
+        lblPlaceholder.Visible = Not isVersion
+        panelVersionActions.Visible = isVersion
+        lblSourceStatus.Visible = isVersion
+        btnRefresh.Visible = isVersion
+        lblPageTitle.Text = CategoryTitle(key)
+        If Not isVersion Then
+            lblPlaceholder.Text = "「" & CategoryTitle(key) & "」下载将在后续版本接入"
+            lblSourceStatus.Text = "下载源：自动获取"
+        End If
+        UpdateCategorySelection()
+    End Sub
+
+    Private Function CategoryTitle(key As String) As String
+        Select Case key
+            Case "mods" : Return "模组"
+            Case "modpacks" : Return "整合包"
+            Case "datapacks" : Return "数据包"
+            Case "resourcepacks" : Return "资源包"
+            Case "shaders" : Return "光影包"
+            Case Else : Return "Minecraft 版本列表"
+        End Select
+    End Function
+
+    Private Sub UpdateCategorySelection()
+        For Each pair In categoryButtons
+            Dim selected = String.Equals(pair.Key, activeCategory, StringComparison.Ordinal)
+            pair.Value.FillColor = If(selected, Color.FromArgb(255, 224, 239, 249), Color.FromArgb(210, 255, 255, 255))
+            pair.Value.ForeColor = If(selected, Color.FromArgb(28, 86, 124), Color.FromArgb(38, 56, 72))
+            pair.Value.Font = UiDraw.UIFont(9.0F, If(selected, FontStyle.Bold, FontStyle.Regular))
+        Next
     End Sub
 
     Private Sub RefreshListClicked(sender As Object, e As EventArgs)
+        If activeCategory <> "version" Then Return
         btnRefresh.Enabled = False
-        lblLoading.Text = "正在刷新版本列表…"
+        loaded = False
+        lstVersions.Visible = False
         lblLoading.Visible = True
+        lblLoading.Text = "正在刷新版本列表，请稍候..."
+        lblSourceStatus.Text = "下载源：自动检测中..."
         LoadVersionListsAsync()
     End Sub
 
@@ -194,60 +310,40 @@ Public Class UpdateForm
 
             Dim mojangList = mojangTask.Result
             Dim bmclList = bmclTask.Result
-
-            Dim combinedDict As New Dictionary(Of String, VersionEntry)
-
-            For Each v In mojangList
-                combinedDict(v.Version) = v
+            Dim merged As New Dictionary(Of String, VersionEntry)(StringComparer.Ordinal)
+            For Each item In mojangList
+                merged(item.Version) = item
             Next
-            For Each v In bmclList
-                If Not combinedDict.ContainsKey(v.Version) Then
-                    combinedDict(v.Version) = v
-                End If
+            For Each item In bmclList
+                If Not merged.ContainsKey(item.Version) Then merged(item.Version) = item
             Next
 
-            Dim sortedVersions = combinedDict.Values.
-                OrderByDescending(Function(v) v.ReleaseTime).
-                Take(MaxVersionsToShow).
-                ToList()
-
-            masterVersionList.Clear()
-            For Each v In sortedVersions
-                masterVersionList.Add(New VersionEntry With {.Source = "Mojang", .Version = v.Version, .ReleaseTime = v.ReleaseTime})
-                masterVersionList.Add(New VersionEntry With {.Source = "BMCLAPI", .Version = v.Version, .ReleaseTime = v.ReleaseTime})
-            Next
-
-            FilterVersions(Nothing, EventArgs.Empty)
-
+            If merged.Count = 0 Then
+                ShowFallbackData()
+                lblSourceStatus.Text = "下载源：在线获取失败，已使用内置列表"
+            Else
+                Dim sources As New List(Of String)()
+                If mojangList.Count > 0 Then sources.Add("Mojang")
+                If bmclList.Count > 0 Then sources.Add("BMCLAPI")
+                lblSourceStatus.Text = "下载源：自动（" & String.Join(" + ", sources) & "）"
+                masterVersionList = merged.Values.
+                    OrderByDescending(Function(item) item.ReleaseTime).
+                    Take(MaxVersionsToShow).
+                    ToList()
+                PopulateVersions(masterVersionList)
+            End If
+            loaded = True
         Catch ex As Exception
-            lblLoading.Text = "获取列表失败，请检查网络后点击刷新重试。"
+            ShowFallbackData()
+            lblSourceStatus.Text = "下载源：自动获取失败，已使用内置列表"
+            loaded = True
         Finally
             btnRefresh.Enabled = True
+            If activeCategory = "version" Then
+                lstVersions.Visible = True
+                lblLoading.Visible = False
+            End If
         End Try
-    End Sub
-
-    Private Sub FilterVersions(sender As Object, e As EventArgs)
-        Dim filterMode = cmbSourceFilter.SelectedIndex
-        Dim filteredList As New List(Of VersionEntry)
-
-        If filterMode = 1 Then ' Mojang
-            filteredList = masterVersionList.Where(Function(v) v.Source = "Mojang").ToList()
-        ElseIf filterMode = 2 Then ' BMCLAPI
-            filteredList = masterVersionList.Where(Function(v) v.Source = "BMCLAPI").ToList()
-        Else
-            ' 【优化】全部显示时，按版本号去重，合并展示为 Mojang / BMCLAPI，防止列表又乱又长
-            Dim uniqueDict As New Dictionary(Of String, VersionEntry)
-            For Each v In masterVersionList
-                If uniqueDict.ContainsKey(v.Version) Then
-                    uniqueDict(v.Version).Source = "Mojang / BMCLAPI"
-                Else
-                    uniqueDict(v.Version) = New VersionEntry With {.Source = v.Source, .Version = v.Version, .ReleaseTime = v.ReleaseTime}
-                End If
-            Next
-            filteredList = uniqueDict.Values.OrderByDescending(Function(v) v.ReleaseTime).ToList()
-        End If
-
-        PopulateVersions(filteredList)
     End Sub
 
     Private Async Function FetchManifestVersionsAsync(manifestUrl As String, sourceName As String) As Task(Of List(Of VersionEntry))
@@ -257,11 +353,13 @@ Public Class UpdateForm
                 Dim json = Await Http.GetStringAsync(manifestUrl, cts.Token)
                 Using doc = JsonDocument.Parse(json)
                     Dim versions = doc.RootElement.GetProperty("versions")
-                    For Each v In versions.EnumerateArray()
-                        If v.GetProperty("type").GetString() <> "release" Then Continue For
-                        Dim id = v.GetProperty("id").GetString()
-                        Dim time = v.GetProperty("releaseTime").GetString()
-                        result.Add(New VersionEntry With {.Source = sourceName, .Version = id, .ReleaseTime = time})
+                    For Each version In versions.EnumerateArray()
+                        If version.GetProperty("type").GetString() <> "release" Then Continue For
+                        result.Add(New VersionEntry With {
+                            .Source = sourceName,
+                            .Version = version.GetProperty("id").GetString(),
+                            .ReleaseTime = version.GetProperty("releaseTime").GetString()
+                        })
                     Next
                 End Using
             End Using
@@ -272,34 +370,29 @@ Public Class UpdateForm
 
     Private Sub PopulateVersions(entries As List(Of VersionEntry))
         lstVersions.BeginUpdate()
-        lstVersions.Items.Clear()
-        cmbVersion.Items.Clear()
+        Try
+            lstVersions.Items.Clear()
+            cmbVersion.Items.Clear()
+            For Each entry In entries
+                Dim displayTime As String = entry.ReleaseTime
+                Dim parsedDate As DateTime
+                If DateTime.TryParse(entry.ReleaseTime, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, parsedDate) Then
+                    displayTime = parsedDate.ToString("yyyy-MM-dd")
+                End If
+                Dim row As New ListViewItem(entry.Version)
+                row.SubItems.Add("Minecraft " & entry.Version)
+                row.SubItems.Add(displayTime)
+                row.SubItems.Add("正式版")
+                row.Tag = entry
+                lstVersions.Items.Add(row)
+                If Not cmbVersion.Items.Contains(entry.Version) Then cmbVersion.Items.Add(entry.Version)
+            Next
+        Finally
+            lstVersions.EndUpdate()
+        End Try
 
-        For Each entry In entries
-            Dim displayTime As String = entry.ReleaseTime
-            Dim parsedDate As DateTime
-            If DateTime.TryParse(entry.ReleaseTime, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, parsedDate) Then
-                displayTime = parsedDate.ToString("yyyy-MM-dd")
-            End If
-
-            Dim row As New ListViewItem(entry.Source)
-            row.SubItems.Add(entry.Version)
-            row.SubItems.Add("Minecraft " & entry.Version)
-            row.SubItems.Add(displayTime)
-            row.SubItems.Add("正式版")
-
-            row.Tag = entry
-
-            lstVersions.Items.Add(row)
-
-            If Not cmbVersion.Items.Contains(entry.Version) Then
-                cmbVersion.Items.Add(entry.Version)
-            End If
-        Next
-
-        lstVersions.EndUpdate()
         lblLoading.Visible = False
-
+        lstVersions.Visible = activeCategory = "version"
         If lstVersions.Items.Count > 0 Then
             lstVersions.Items(0).Selected = True
             lstVersions.Items(0).Focused = True
@@ -309,10 +402,8 @@ Public Class UpdateForm
 
     Private Sub VersionSelected(sender As Object, e As EventArgs)
         If lstVersions.SelectedItems.Count = 0 Then Return
-        Dim version = lstVersions.SelectedItems(0).SubItems(1).Text
-        If cmbVersion.Items.Contains(version) Then
-            cmbVersion.SelectedItem = version
-        End If
+        Dim version = lstVersions.SelectedItems(0).SubItems(0).Text
+        If cmbVersion.Items.Contains(version) Then cmbVersion.SelectedItem = version
     End Sub
 
     Private Function AddRadio(parent As Control, text As String, x As Integer, y As Integer, selected As Boolean) As RadioButton
@@ -360,23 +451,12 @@ Public Class UpdateForm
         End If
 
         If lstVersions.SelectedItems.Count = 0 OrElse cmbVersion.SelectedItem Is Nothing Then Return
-
         Dim entry = TryCast(lstVersions.SelectedItems(0).Tag, VersionEntry)
         If entry Is Nothing Then Return
-
         Dim source As String = If(entry.Source.Contains("BMCLAPI"), "BMCLAPI", "Mojang")
         Dim version As String = cmbVersion.SelectedItem.ToString()
-
-        Dim finalVersionArg As String = source & "|" & version
-
-        LauncherApi.Backend.UpdateGame(kind, finalVersionArg)
+        LauncherApi.Backend.UpdateGame(kind, source & "|" & version)
     End Sub
-
-    Private Class VersionEntry
-        Public Property Source As String
-        Public Property Version As String
-        Public Property ReleaseTime As String
-    End Class
 
     Private Sub ShowFallbackData()
         Dim fallback As New List(Of VersionEntry)
@@ -390,14 +470,10 @@ Public Class UpdateForm
             ("1.7.10", "2014-05-14T12:00:00+00:00"),
             ("1.6.4", "2013-09-19T12:00:00+00:00")
         }
-        For Each v In baseVersions
-            fallback.Add(New VersionEntry With {.Source = "Mojang", .Version = v.Item1, .ReleaseTime = v.Item2})
-            fallback.Add(New VersionEntry With {.Source = "BMCLAPI", .Version = v.Item1, .ReleaseTime = v.Item2})
+        For Each version In baseVersions
+            fallback.Add(New VersionEntry With {.Source = "Mojang", .Version = version.Item1, .ReleaseTime = version.Item2})
         Next
         masterVersionList = fallback
-
-        ' 初始化时触发一次渲染
-        FilterVersions(Nothing, EventArgs.Empty)
+        PopulateVersions(fallback)
     End Sub
-
 End Class
