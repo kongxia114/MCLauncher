@@ -272,14 +272,8 @@ Public MustInherit Class LauncherDialog
     End Sub
 
     Private Shared Function LoadDialogBackground() As Image
-        Try
-            Dim path As String = IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images", "Dialogs", "dialog-bg.jpg")
-            If IO.File.Exists(path) Then
-                Return Image.FromFile(path)
-            End If
-        Catch
-        End Try
-        Return Nothing
+        Dim fallback As String = IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images", "Dialogs", "dialog-bg.jpg")
+        Return EmbeddedAssets.LoadImage(EmbeddedAssets.DialogBackground, fallback)
     End Function
 
     Protected Overrides Sub OnPaint(e As PaintEventArgs)

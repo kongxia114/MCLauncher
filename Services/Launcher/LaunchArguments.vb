@@ -18,9 +18,12 @@ Friend NotInheritable Class LaunchArguments
     Public Shared Function Build(version As ResolvedVersion, account As LittleSkinAccount, memoryMb As Integer,
                                  gameDirectory As String, assetsDirectory As String, assetIndexName As String,
                                  classPath As String, nativesDirectory As String, loggingPath As String,
-                                 authlib As AuthlibInjection, javaPath As String) As LaunchCommand
+                                 authlib As AuthlibInjection, javaPath As String,
+                                 Optional offline As Boolean = False) As LaunchCommand
         Dim env As LaunchEnvironment = LaunchEnvironment.Current
         Dim classPathValue As String = classPath
+        Dim accessToken As String = If(offline, "0", account.AccessToken)
+        Dim userType As String = If(offline, "legacy", "mojang")
         Dim placeholders As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
             {"${auth_player_name}", account.Name},
             {"${version_name}", version.Id},
@@ -29,14 +32,14 @@ Friend NotInheritable Class LaunchArguments
             {"${game_assets}", assetsDirectory},
             {"${assets_index_name}", assetIndexName},
             {"${auth_uuid}", account.Uuid.Replace("-", "")},
-            {"${auth_access_token}", account.AccessToken},
-            {"${auth_session}", "token:" & account.AccessToken & ":" & account.Uuid.Replace("-", "")},
-            {"${user_type}", "mojang"},
+            {"${auth_access_token}", accessToken},
+            {"${auth_session}", "token:" & accessToken & ":" & account.Uuid.Replace("-", "")},
+            {"${user_type}", userType},
             {"${version_type}", version.Type},
             {"${user_properties}", "{}"},
             {"${natives_directory}", nativesDirectory},
             {"${launcher_name}", "MCLauncher"},
-            {"${launcher_version}", "5.31"},
+            {"${launcher_version}", BuildInfo.Version},
             {"${classpath}", classPathValue},
             {"${classpath_separator}", Path.PathSeparator.ToString()},
             {"${library_directory}", Path.Combine(LauncherApi.MinecraftDirectory, "libraries")},
@@ -51,11 +54,13 @@ Friend NotInheritable Class LaunchArguments
         arguments.Add("-Xms512M")
         arguments.Add("-Xmx" & memory.ToString() & "M")
         arguments.Add("-Dminecraft.launcher.brand=MCLauncher")
-        arguments.Add("-Dminecraft.launcher.version=5.31")
+        arguments.Add("-Dminecraft.launcher.version=" & BuildInfo.Version)
         arguments.Add("-Dlog4j2.formatMsgNoLookups=true")
-        arguments.Add("-javaagent:" & authlib.JarPath & "=" & authlib.ApiRoot)
-        If Not String.IsNullOrWhiteSpace(authlib.PrefetchedMetadata) Then
-            arguments.Add("-Dauthlibinjector.yggdrasil.prefetched=" & authlib.PrefetchedMetadata)
+        If Not offline AndAlso authlib IsNot Nothing Then
+            arguments.Add("-javaagent:" & authlib.JarPath & "=" & authlib.ApiRoot)
+            If Not String.IsNullOrWhiteSpace(authlib.PrefetchedMetadata) Then
+                arguments.Add("-Dauthlibinjector.yggdrasil.prefetched=" & authlib.PrefetchedMetadata)
+            End If
         End If
         If Not String.IsNullOrWhiteSpace(loggingPath) Then
             Dim loggingArgument As String = If(String.IsNullOrWhiteSpace(version.LoggingArgument),

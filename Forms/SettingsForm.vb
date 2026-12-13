@@ -10,6 +10,7 @@ Public Class SettingsForm
     Private txtJava As TextBox
     Private txtMinecraftRoot As TextBox
     Private lblAccountStatus As Label
+    Private chkUseAccount As CheckBox
     Private chkDebug As CheckBox
     Private rbAutoMemory As RadioButton
     Private rbManualMemory As RadioButton
@@ -54,15 +55,16 @@ Public Class SettingsForm
 
         AddLabel(grpLeft, "游戏名字", 15, 30)
         txtName = AddTextBox(grpLeft, "123", 80, 26, 120)
-        AddLabel(grpLeft, "LittleSkin", 215, 30)
+        chkUseAccount = AddCheck(grpLeft, "使用 LittleSkin 账号登录", 215, 24)
+        AddHandler chkUseAccount.CheckedChanged, Sub(sender, e) UpdateAccountStatus()
         lblAccountStatus = New Label With {
-            .Text = "未登录",
+            .Text = "离线登录（标准 UUID）",
             .AutoSize = False,
-            .Font = UiDraw.UIFont(8.5F),
+            .Font = UiDraw.UIFont(8.3F),
             .ForeColor = Color.FromArgb(94, 111, 125),
             .BackColor = Color.Transparent,
-            .Location = New Point(288, 30),
-            .Size = New Size(145, 22),
+            .Location = New Point(215, 50),
+            .Size = New Size(210, 20),
             .AutoEllipsis = True
         }
         grpLeft.Controls.Add(lblAccountStatus)
@@ -225,6 +227,7 @@ Public Class SettingsForm
         txtMemory.Text = s.MemoryMb.ToString()
         txtJava.Text = s.JavaPath
         chkDebug.Checked = s.DebugMode
+        chkUseAccount.Checked = s.UseAccountLogin
         rbAutoMemory.Checked = s.AutoMemory
         rbManualMemory.Checked = Not s.AutoMemory
         rbRandomSkin.Checked = s.RandomSkin
@@ -334,6 +337,7 @@ Public Class SettingsForm
     Private Sub LoginLittleSkinAsync(sender As Object, e As EventArgs)
         Using dialog As New LittleSkinLoginForm()
             If dialog.ShowDialog(Me) = DialogResult.OK Then
+                chkUseAccount.Checked = True
                 UpdateAccountStatus()
             End If
         End Using
@@ -352,6 +356,11 @@ Public Class SettingsForm
     End Sub
 
     Private Sub UpdateAccountStatus()
+        If chkUseAccount IsNot Nothing AndAlso Not chkUseAccount.Checked Then
+            lblAccountStatus.Text = "离线登录（标准 UUID）"
+            lblAccountStatus.ForeColor = Color.FromArgb(44, 92, 125)
+            Return
+        End If
         Dim account = LauncherApi.CurrentAccount
         If account Is Nothing Then
             lblAccountStatus.Text = "未登录"
@@ -422,6 +431,7 @@ Public Class SettingsForm
             .GameName = txtName.Text.Trim(),
             .MinecraftRoot = rootPath,
             .OnlineLogin = LauncherApi.CurrentAccount IsNot Nothing,
+            .UseAccountLogin = chkUseAccount.Checked,
             .AutoMemory = rbAutoMemory.Checked,
             .MemoryMb = memory,
             .RandomSkin = rbRandomSkin.Checked,

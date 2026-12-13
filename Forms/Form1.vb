@@ -44,19 +44,15 @@ Public Class Form1
     End Sub
 
     Private Sub SetRandomBackground()
+        ' 主界面优先使用嵌入 EXE 的两张 Minecraft 场景图，兼容旧版外部 Images 目录。
         Dim imageFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images")
-        If Not Directory.Exists(imageFolder) Then Return
-        ' 主界面只使用两张 Minecraft 场景图；弹窗背景放在 Images\Dialogs 下。
-        Dim images = {"bg1.jpg", "bg2.jpg"}.
-            Select(Function(name) Path.Combine(imageFolder, name)).
-            Where(Function(path) File.Exists(path)).ToArray()
+        Dim images = {
+            EmbeddedAssets.LoadImage(EmbeddedAssets.MainBackground1, Path.Combine(imageFolder, "bg1.jpg")),
+            EmbeddedAssets.LoadImage(EmbeddedAssets.MainBackground2, Path.Combine(imageFolder, "bg2.jpg"))
+        }.Where(Function(image) image IsNot Nothing).ToArray()
         If images.Length = 0 Then Return
-        Try
-            Me.BackgroundImage = Image.FromFile(images(New Random().Next(images.Length)))
-            Me.BackgroundImageLayout = ImageLayout.Stretch
-        Catch
-            ' 背景加载失败时保留纯色背景。
-        End Try
+        Me.BackgroundImage = images(New Random().Next(images.Length))
+        Me.BackgroundImageLayout = ImageLayout.Stretch
     End Sub
 
     Private Sub BuildUi()
@@ -221,7 +217,9 @@ Public Class Form1
             btnLaunch.Enabled = False
             btnLaunch.Text = "启动中..."
             Cursor = Cursors.WaitCursor
-            If Not Await EnsureLittleSkinLoginAsync() Then Return
+            If LauncherApi.LoadSettings().UseAccountLogin Then
+                If Not Await EnsureLittleSkinLoginAsync() Then Return
+            End If
 
             SetFooterText("正在准备启动 " & versionId & "...")
             Dim progress As New Progress(Of String)(Sub(message) SetFooterText(message))
@@ -283,8 +281,15 @@ Public Class Form1
 
     Private Sub UpdateFooter()
         If lblFooter Is Nothing Then Return
+        Dim settings = LauncherApi.LoadSettings()
         Dim account = LauncherApi.CurrentAccount
-        SetFooterText(If(account IsNot Nothing, BuildInfo.DisplayName & "  ·  LittleSkin: " & account.Name, BuildInfo.DisplayName))
+        If settings.UseAccountLogin Then
+            SetFooterText(If(account IsNot Nothing,
+                             BuildInfo.DisplayName & "  ·  LittleSkin: " & account.Name,
+                             BuildInfo.DisplayName & "  ·  未登录"))
+        Else
+            SetFooterText(BuildInfo.DisplayName & "  ·  离线登录")
+        End If
     End Sub
 
     Private Sub SetFooterText(value As String)

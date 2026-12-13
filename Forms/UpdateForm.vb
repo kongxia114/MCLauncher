@@ -31,6 +31,7 @@ Public Class UpdateForm
     Public Sub New()
         ' 窗口高度加到 460
         MyBase.New("版本更新", New Size(820, 460))
+        Opacity = 0.93
         BuildUi()
     End Sub
 
@@ -126,8 +127,8 @@ Public Class UpdateForm
             .AutoSize = False,
             .TextAlign = ContentAlignment.MiddleCenter,
             .Font = UiDraw.UIFont(9.0F),
-            .ForeColor = Color.FromArgb(99, 114, 127),
-            .BackColor = Color.FromArgb(230, 250, 252, 253),
+            .ForeColor = Color.FromArgb(60, 82, 100),
+            .BackColor = Color.Transparent,
             .Location = New Point(18, 85),
             .Size = New Size(766, 250),
             .Visible = True

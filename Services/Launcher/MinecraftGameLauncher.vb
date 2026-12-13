@@ -42,12 +42,20 @@ Friend Class MinecraftGameLauncher
         If LauncherApi.HasRunningGame() Then
             Throw New InvalidOperationException("已有 Minecraft 进程正在运行，请退出当前游戏后再启动。")
         End If
-        Dim account As LittleSkinAccount = LauncherApi.CurrentAccount
-        If account Is Nothing OrElse Not account.IsValid Then
-            Throw New AuthenticationRequiredException("请先登录 LittleSkin 账号。")
-        End If
 
         Dim settings As LauncherSettings = LauncherApi.LoadSettings()
+        Dim useAccountLogin As Boolean = settings.UseAccountLogin
+        Dim account As LittleSkinAccount
+        If useAccountLogin Then
+            account = LauncherApi.CurrentAccount
+            If account Is Nothing OrElse Not account.IsValid Then
+                Throw New AuthenticationRequiredException("请先登录 LittleSkin 账号，或在设置中取消「使用 LittleSkin 账号登录」。")
+            End If
+        Else
+            account = OfflineProfile.Create(settings.GameName)
+            progress.Report("使用离线登录：" & account.Name & "（" & account.Uuid & "）")
+        End If
+
         Dim root As String = LauncherApi.MinecraftDirectory
         progress.Report("正在读取版本 " & versionId & "...")
         Dim version As ResolvedVersion = VersionResolver.Resolve(root, versionId)
@@ -69,12 +77,15 @@ Friend Class MinecraftGameLauncher
             progress.Report("使用 Java " & javaInfo.MajorVersion &
                             If(javaInfo.Bitness > 0, "（" & javaInfo.Bitness & " 位）", ""))
         End If
-        Dim authlib As AuthlibInjection = Await AuthlibInjectorProvider.EnsureAsync(progress).ConfigureAwait(False)
 
-        ' authlib-injector 会用 LittleSkin profile 的 textures 自动加载角色皮肤。
-        Await LauncherApi.Auth.RefreshSkinAsync(account).ConfigureAwait(False)
-        If Not String.IsNullOrWhiteSpace(account.SkinUrl) Then
-            progress.Report("已同步 LittleSkin 角色皮肤")
+        Dim authlib As AuthlibInjection = Nothing
+        If useAccountLogin Then
+            authlib = Await AuthlibInjectorProvider.EnsureAsync(progress).ConfigureAwait(False)
+            ' authlib-injector 会用 LittleSkin profile 的 textures 自动加载角色皮肤。
+            Await LauncherApi.Auth.RefreshSkinAsync(account).ConfigureAwait(False)
+            If Not String.IsNullOrWhiteSpace(account.SkinUrl) Then
+                progress.Report("已同步 LittleSkin 角色皮肤")
+            End If
         End If
 
         Dim libraries As LibraryPreparationResult =
@@ -94,7 +105,8 @@ Friend Class MinecraftGameLauncher
         Dim command As LaunchCommand = LaunchArguments.Build(version, account, memoryMb, gameDirectory,
                                                              assets.AssetsDirectory, assets.AssetIndexId,
                                                              classPath, libraries.NativesDirectory,
-                                                             assets.LoggingConfigurationPath, authlib, javaPath)
+                                                             assets.LoggingConfigurationPath, authlib, javaPath,
+                                                             offline:=Not useAccountLogin)
         TrimOptionalArguments(command)
         EnsureCommandLineLength(command)
         StartGame(command, version, account)
@@ -249,10 +261,11 @@ Friend Class MinecraftGameLauncher
     End Sub
 
     Private Shared Function FormatCommand(command As LaunchCommand, accessToken As String) As String
+        Dim redactToken As Boolean = ShouldRedactToken(accessToken)
         Dim safe As New List(Of String)()
         For Each argument In command.Arguments
             Dim safeArgument As String = argument
-            If Not String.IsNullOrWhiteSpace(accessToken) Then
+            If redactToken Then
                 safeArgument = safeArgument.Replace(accessToken, "<access-token>")
             End If
             If safeArgument.StartsWith("-Dauthlibinjector.yggdrasil.prefetched=", StringComparison.Ordinal) Then
@@ -264,12 +277,16 @@ Friend Class MinecraftGameLauncher
             End If
         Next
         Dim result As String = """" & command.JavaPath & """ " & String.Join(" ", safe)
-        If Not String.IsNullOrWhiteSpace(accessToken) Then result = result.Replace(accessToken, "<access-token>")
+        If redactToken Then result = result.Replace(accessToken, "<access-token>")
         Return result
     End Function
 
     Private Shared Function RedactLogLine(line As String, accessToken As String) As String
-        If String.IsNullOrWhiteSpace(accessToken) Then Return line
+        If Not ShouldRedactToken(accessToken) Then Return line
         Return line.Replace(accessToken, "<access-token>")
+    End Function
+
+    Private Shared Function ShouldRedactToken(token As String) As Boolean
+        Return Not String.IsNullOrWhiteSpace(token) AndAlso token.Length >= 8 AndAlso token <> "0"
     End Function
 End Class

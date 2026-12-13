@@ -1,6 +1,6 @@
 # MCL (MineCraft Launcher) 忘却的旋律启动器 - 经典复刻版
 
-![Version](https://img.shields.io/badge/version-5.1.1-blue.svg)
+![Version](https://img.shields.io/badge/version-5.1.2-blue.svg)
 ![Language](https://img.shields.io/badge/language-VB.NET-purple.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 > 一个基于 VB.NET 编写的 Minecraft 启动器经典复刻项目。致敬经典，慢慢打磨。
@@ -16,6 +16,8 @@
 - [x] 自定义 `.minecraft` 根目录（设置 → 游戏管理 → 游戏目录位置）
 - [x] 重命名版本（同步版本目录、JSON/JAR 文件名与 `inheritsFrom` / `jar` 引用）
 - [x] 应用图标与自包含单文件 Release（无需安装 .NET 运行时）
+- [x] 背景、图标嵌入 EXE，发布包不再依赖外部 `Images` 目录
+- [x] LittleSkin 账号登录开关；未勾选时使用标准离线 UUID 启动
 - [x] 主页版本号与 GitHub 仓库链接
 - [x] GitHub Release 自动更新（非强制，可跳过；下载失败可切换公共代理站）
 - [x] 启动原版、Forge、Fabric 等已安装版本
@@ -30,7 +32,7 @@
 - [ ] Microsoft / Mojang 正版登录
 - [ ] 版本下载、资源文件补全
 - [ ] 皮肤管理界面、多角色选择
-- [ ] 离线登录 / 标准离线 UUID
+- [x] 离线登录 / 标准离线 UUID
 - [ ] 1.7.2 及更早版本的虚拟资源目录适配
 
 ## 🛠️ 开发环境
@@ -60,7 +62,7 @@ dotnet build MCLauncher.vbproj -c Release
 
 1. 将已有 Minecraft 版本放入 `%APPDATA%\.minecraft\versions\<版本名>\`，并确保 `assets` 已存在。
 2. 启动 `MCLauncher.exe`，选择版本并点击启动；如需使用其他整合包目录，可在设置中修改“游戏目录位置”。
-3. 首次启动游戏时会要求登录 LittleSkin。登录成功后令牌会加密保存，后续启动会自动校验/刷新。
+3. 首次启动游戏时会要求登录 LittleSkin。登录成功后令牌会加密保存，后续启动会自动校验/刷新；在设置中取消“使用 LittleSkin 账号登录”即可切换到离线登录（标准 `OfflinePlayer` MD5 UUID）。
 4. Java 需要与游戏版本匹配：
    - 1.7.10 / 1.8.9 / 1.12.2：Java 8
    - 1.17 – 1.20.4：Java 17
@@ -99,6 +101,8 @@ My Project/     VB 项目生成文件
 - `Services/Launcher/LaunchArguments.vb`：命令参数和占位符
 - `Services/Launcher/MinecraftGameLauncher.vb`：启动入口与进程管理
 - `Services/Update/UpdateService.vb`：GitHub Release 检查、下载和退出后替换
+- `Services/Auth/OfflineProfile.vb`：标准离线 UUID 与离线玩家档案
+- `Services/EmbeddedAssets.vb`：内嵌背景资源加载
 - `Services/Auth/LittleSkinAuth.vb`：Yggdrasil 登录、刷新、皮肤档案
 
 便携/测试时可用环境变量覆盖目录：`MCL_MINECRAFT_DIR`、`MCL_DATA_DIR`。

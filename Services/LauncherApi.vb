@@ -10,6 +10,7 @@ Public Class LauncherSettings
     Public Property GameName As String = "123"
     Public Property MinecraftRoot As String = ""
     Public Property OnlineLogin As Boolean
+    Public Property UseAccountLogin As Boolean
     Public Property AutoMemory As Boolean = True
     Public Property MemoryMb As Integer = 1024
     Public Property RandomSkin As Boolean = True

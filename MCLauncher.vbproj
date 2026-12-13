@@ -8,9 +8,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <MyType>WindowsForms</MyType>
     <ApplicationIcon>Resources\app.ico</ApplicationIcon>
-    <Version>5.1.1</Version>
-    <AssemblyVersion>5.1.1.0</AssemblyVersion>
-    <FileVersion>5.1.1.0</FileVersion>
+    <Version>5.1.2</Version>
+    <AssemblyVersion>5.1.2.0</AssemblyVersion>
+    <FileVersion>5.1.2.0</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
@@ -44,9 +44,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Images\**\*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
+    <EmbeddedResource Include="Images\bg1.jpg">
+      <LogicalName>MCLauncher.Images.bg1.jpg</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Images\bg2.jpg">
+      <LogicalName>MCLauncher.Images.bg2.jpg</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Images\Dialogs\dialog-bg.jpg">
+      <LogicalName>MCLauncher.Images.Dialogs.dialog-bg.jpg</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
 </Project>
