@@ -13,7 +13,6 @@ Public Class UpdateForm
 
     Private Const MojangManifestUrl As String = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
     Private Const BmclManifestUrl As String = "https://bmclapi2.bangbang93.com/mc/game/version_manifest.json"
-    Private Const MaxVersionsToShow As Integer = 80
 
     Private lstVersions As ListView
     Private lvCategories As ListView
@@ -21,6 +20,7 @@ Public Class UpdateForm
     Private lblPageTitle As Label
     Private lblSourceStatus As Label
     Private btnRefresh As GlassButton
+    Private cmbVersionType As ComboBox
     Private txtModrinthSearch As TextBox
     Private btnModrinthSearch As GlassButton
     Private btnDownloadSelected As GlassButton
@@ -39,6 +39,7 @@ Public Class UpdateForm
 
     Private ReadOnly categoryItems As New Dictionary(Of String, ListViewItem)(StringComparer.Ordinal)
     Private activeCategory As String = "version"
+    Private masterVersionList As New List(Of VersionEntry)()
     Private updatingCategory As Boolean
     Private loaded As Boolean
     Private searching As Boolean
@@ -53,6 +54,7 @@ Public Class UpdateForm
         Public Property Source As String
         Public Property Version As String
         Public Property ReleaseTime As String
+        Public Property Type As String = "release"
     End Class
 
     Public Sub New()
@@ -140,6 +142,18 @@ Public Class UpdateForm
             .AutoEllipsis = True
         }
         Controls.Add(lblSourceStatus)
+
+        cmbVersionType = New ComboBox With {
+            .DropDownStyle = ComboBoxStyle.DropDownList,
+            .FlatStyle = FlatStyle.Flat,
+            .Font = UiDraw.UIFont(8.6F),
+            .Location = New Point(620, 34),
+            .Size = New Size(130, 25)
+        }
+        cmbVersionType.Items.AddRange({"正式版", "远古版本", "愚人节版本"})
+        cmbVersionType.SelectedIndex = 0
+        AddHandler cmbVersionType.SelectedIndexChanged, Sub(sender, e) ApplyVersionFilter()
+        Controls.Add(cmbVersionType)
 
         btnRefresh = New GlassButton With {
             .Text = "刷新",
@@ -400,6 +414,7 @@ Public Class UpdateForm
         lblLoading.Visible = isVersion AndAlso Not loaded
         lblSourceStatus.Visible = isVersion
         btnRefresh.Visible = isVersion
+        cmbVersionType.Visible = isVersion
 
         txtModrinthSearch.Visible = Not isVersion
         btnModrinthSearch.Visible = Not isVersion
@@ -741,10 +756,10 @@ Public Class UpdateForm
                 If mojangList.Count > 0 Then sources.Add("Mojang")
                 If bmclList.Count > 0 Then sources.Add("BMCLAPI")
                 lblSourceStatus.Text = "下载源：自动（" & String.Join(" + ", sources) & "）"
-                PopulateVersions(merged.Values.
+                masterVersionList = merged.Values.
                     OrderByDescending(Function(item) item.ReleaseTime).
-                    Take(MaxVersionsToShow).
-                    ToList())
+                    ToList()
+                ApplyVersionFilter()
             End If
             loaded = True
         Catch ex As Exception
@@ -768,11 +783,11 @@ Public Class UpdateForm
                 Using doc = JsonDocument.Parse(json)
                     Dim versions = doc.RootElement.GetProperty("versions")
                     For Each version In versions.EnumerateArray()
-                        If version.GetProperty("type").GetString() <> "release" Then Continue For
                         result.Add(New VersionEntry With {
                             .Source = sourceName,
                             .Version = version.GetProperty("id").GetString(),
-                            .ReleaseTime = version.GetProperty("releaseTime").GetString()
+                            .ReleaseTime = version.GetProperty("releaseTime").GetString(),
+                            .Type = version.GetProperty("type").GetString()
                         })
                     Next
                 End Using
@@ -781,6 +796,33 @@ Public Class UpdateForm
         End Try
         Return result
     End Function
+
+    Private Shared ReadOnly AprilFoolsVersions As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
+        "2.0", "15w14a", "1.RV-Pre1", "3D Shareware v1.34",
+        "20w14infinite", "22w13oneBlockAtATime", "23w13a_or_b",
+        "24w14potato", "25w14craftmine"
+    }
+
+    Private Sub ApplyVersionFilter()
+        If cmbVersionType Is Nothing OrElse lstVersions Is Nothing OrElse masterVersionList Is Nothing Then Return
+        Dim category As String = If(cmbVersionType.SelectedItem IsNot Nothing,
+                                    cmbVersionType.SelectedItem.ToString(), "正式版")
+        Dim filtered = masterVersionList.Where(Function(item)
+                                                   Select Case category
+                                                       Case "远古版本"
+                                                           Return String.Equals(item.Type, "old_alpha", StringComparison.OrdinalIgnoreCase) OrElse
+                                                                  String.Equals(item.Type, "old_beta", StringComparison.OrdinalIgnoreCase)
+                                                       Case "愚人节版本"
+                                                           Return AprilFoolsVersions.Contains(item.Version)
+                                                       Case Else
+                                                           Return Not AprilFoolsVersions.Contains(item.Version) AndAlso
+                                                                  String.Equals(item.Type, "release", StringComparison.OrdinalIgnoreCase)
+                                                   End Select
+                                               End Function).
+            OrderByDescending(Function(item) item.ReleaseTime).
+            ToList()
+        PopulateVersions(filtered)
+    End Sub
 
     Private Sub PopulateVersions(entries As List(Of VersionEntry))
         lstVersions.BeginUpdate()
@@ -795,7 +837,7 @@ Public Class UpdateForm
                 Dim row As New ListViewItem(entry.Version)
                 row.SubItems.Add("Minecraft " & entry.Version)
                 row.SubItems.Add(displayTime)
-                row.SubItems.Add("正式版")
+                row.SubItems.Add(VersionTypeLabel(entry))
                 row.Tag = entry
                 lstVersions.Items.Add(row)
             Next
@@ -805,6 +847,13 @@ Public Class UpdateForm
         lblLoading.Visible = False
         lstVersions.Visible = activeCategory = "version"
     End Sub
+
+    Private Function VersionTypeLabel(entry As VersionEntry) As String
+        If AprilFoolsVersions.Contains(entry.Version) Then Return "愚人节版"
+        If String.Equals(entry.Type, "old_alpha", StringComparison.OrdinalIgnoreCase) OrElse
+           String.Equals(entry.Type, "old_beta", StringComparison.OrdinalIgnoreCase) Then Return "远古版"
+        Return "正式版"
+    End Function
 
     Private Sub ShowFallbackData()
         Dim fallback As New List(Of VersionEntry)
@@ -819,8 +868,14 @@ Public Class UpdateForm
             ("1.6.4", "2013-09-19T12:00:00+00:00")
         }
         For Each version In baseVersions
-            fallback.Add(New VersionEntry With {.Source = "Mojang", .Version = version.Item1, .ReleaseTime = version.Item2})
+            fallback.Add(New VersionEntry With {
+                .Source = "Mojang",
+                .Version = version.Item1,
+                .ReleaseTime = version.Item2,
+                .Type = "release"
+            })
         Next
-        PopulateVersions(fallback)
+        masterVersionList = fallback
+        ApplyVersionFilter()
     End Sub
 End Class
