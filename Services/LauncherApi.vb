@@ -8,6 +8,7 @@ Imports System.Windows.Forms
 
 Public Class LauncherSettings
     Public Property GameName As String = "123"
+    Public Property MinecraftRoot As String = ""
     Public Property OnlineLogin As Boolean
     Public Property AutoMemory As Boolean = True
     Public Property MemoryMb As Integer = 1024
@@ -88,7 +89,11 @@ Public NotInheritable Class LauncherApi
 
     Public Shared ReadOnly Property MinecraftDirectory As String
         Get
-            Return LauncherPaths.MinecraftDirectory
+            Try
+                Return LauncherPaths.ResolveMinecraftDirectory(LoadSettings().MinecraftRoot)
+            Catch
+                Return LauncherPaths.MinecraftDirectory
+            End Try
         End Get
     End Property
 

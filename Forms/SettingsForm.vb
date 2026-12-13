@@ -8,6 +8,7 @@ Public Class SettingsForm
     Private txtName As TextBox
     Private txtMemory As TextBox
     Private txtJava As TextBox
+    Private txtMinecraftRoot As TextBox
     Private lblAccountStatus As Label
     Private chkDebug As CheckBox
     Private rbAutoMemory As RadioButton
@@ -18,16 +19,28 @@ Public Class SettingsForm
     Private rbSaveVersion As RadioButton
     Private cmbGames As ComboBox
     Private btnSave As GlassButton
+    Private ReadOnly _initialVersion As String
+    Private _listedGameRoot As String = ""
 
-    Public Sub New()
+    Public ReadOnly Property SelectedVersion As String
+        Get
+            If cmbGames IsNot Nothing AndAlso cmbGames.SelectedItem IsNot Nothing Then
+                Return cmbGames.SelectedItem.ToString()
+            End If
+            Return ""
+        End Get
+    End Property
+
+    Public Sub New(Optional currentVersion As String = "")
         MyBase.New("游戏设置", New Size(875, 350))
+        _initialVersion = If(currentVersion, "")
         LauncherApi.RestoreAccount()
         BuildUi()
         LoadCurrentSettings()
     End Sub
 
     Private Sub BuildUi()
-        Dim groupColor As Color = Color.FromArgb(237, 244, 249)
+        Dim groupColor As Color = Color.Transparent
 
         Dim grpLeft As New GroupBox With {
             .Text = "游戏设置",
@@ -90,32 +103,33 @@ Public Class SettingsForm
         grpRight.Controls.Add(cmbGames)
 
         Dim dirLabel As New Label With {
-            .Text = "游戏目录（Forge mods, 材质包, 存档的目录）",
+            .Text = "游戏目录位置（Forge mods、材质包、存档的根目录）",
             .AutoSize = True,
             .Font = UiDraw.UIFont(8.3F),
             .ForeColor = Color.FromArgb(48, 66, 80),
             .BackColor = Color.Transparent,
-            .Location = New Point(15, 82)
+            .Location = New Point(15, 72)
         }
         grpRight.Controls.Add(dirLabel)
 
-        rbSaveMinecraft = AddRadio(grpRight, "保存到 .minecraft", 28, 112, True)
-        rbSaveVersion = AddRadio(grpRight, "保存到 .minecraft\versions\版本名称\", 28, 140, False)
+        txtMinecraftRoot = AddTextBox(grpRight, "", 15, 94, 280)
+        Dim btnBrowseRoot As GlassButton = AddButton(grpRight, "浏览", 300, 92, 60)
+        AddHandler btnBrowseRoot.Click, AddressOf BrowseMinecraftRoot
+
+        rbSaveMinecraft = AddRadio(grpRight, "游戏数据保存在根目录（不隔离）", 28, 128, True)
+        rbSaveVersion = AddRadio(grpRight, "按版本隔离保存到 versions\版本名\", 28, 154, False)
         Dim note As New Label With {
-            .Text = "只在 1.6 以上的版本有效",
+            .Text = "版本隔离会独立保存 mods、材质包、存档等。",
             .AutoSize = True,
             .Font = UiDraw.UIFont(8.0F),
-            .ForeColor = Color.FromArgb(112, 123, 132),
+            .ForeColor = Color.FromArgb(74, 91, 106),
             .BackColor = Color.Transparent,
-            .Location = New Point(15, 184)
+            .Location = New Point(15, 188)
         }
         grpRight.Controls.Add(note)
 
-        Dim btnRename As GlassButton = AddButton(grpRight, "重命名", 282, 178, 74)
-        AddHandler btnRename.Click, Sub(sender, e)
-                                        MessageBox.Show(Me, "重命名接口已预留，后续接入游戏配置管理。", "重命名",
-                                                        MessageBoxButtons.OK, MessageBoxIcon.Information)
-                                    End Sub
+        Dim btnRename As GlassButton = AddButton(grpRight, "重命名", 282, 205, 74)
+        AddHandler btnRename.Click, AddressOf RenameSelectedVersion
 
         chkDebug = AddCheck(Me, "调试模式", 18, 307)
 
@@ -205,6 +219,9 @@ Public Class SettingsForm
     Private Sub LoadCurrentSettings()
         Dim s As LauncherSettings = LauncherApi.LoadSettings()
         txtName.Text = s.GameName
+        Dim rootPath As String = LauncherPaths.ResolveMinecraftDirectory(s.MinecraftRoot)
+        txtMinecraftRoot.Text = rootPath
+        RefreshGamesList(rootPath, _initialVersion)
         txtMemory.Text = s.MemoryMb.ToString()
         txtJava.Text = s.JavaPath
         chkDebug.Checked = s.DebugMode
@@ -214,13 +231,46 @@ Public Class SettingsForm
         rbDefaultSkin.Checked = Not s.RandomSkin
         rbSaveMinecraft.Checked = Not s.SaveToVersion
         rbSaveVersion.Checked = s.SaveToVersion
+        UpdateAccountStatus()
+    End Sub
 
-        cmbGames.Items.Clear()
-        If Not String.IsNullOrWhiteSpace(s.GameName) Then
-            cmbGames.Items.Add(s.GameName)
+    Private Sub RefreshGamesList(rootPath As String, Optional preferredVersion As String = Nothing)
+        If cmbGames Is Nothing Then Return
+        _listedGameRoot = rootPath
+        If String.IsNullOrWhiteSpace(preferredVersion) Then preferredVersion = SelectedVersion
+        Dim games = MinecraftGameLauncher.GetInstalledVersions(rootPath)
+        cmbGames.BeginUpdate()
+        Try
+            cmbGames.Items.Clear()
+            For Each version In games
+                cmbGames.Items.Add(version)
+            Next
+        Finally
+            cmbGames.EndUpdate()
+        End Try
+        If cmbGames.Items.Count = 0 Then Return
+        If Not String.IsNullOrWhiteSpace(preferredVersion) AndAlso cmbGames.Items.Contains(preferredVersion) Then
+            cmbGames.SelectedItem = preferredVersion
+        Else
             cmbGames.SelectedIndex = 0
         End If
-        UpdateAccountStatus()
+    End Sub
+
+    Private Sub BrowseMinecraftRoot(sender As Object, e As EventArgs)
+        Using dialog As New FolderBrowserDialog()
+            dialog.Description = "选择包含 versions、libraries、assets 的 Minecraft 游戏目录"
+            dialog.UseDescriptionForTitle = True
+            Dim currentPath As String = txtMinecraftRoot.Text.Trim()
+            If Directory.Exists(currentPath) Then
+                dialog.SelectedPath = currentPath
+            Else
+                dialog.SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
+            End If
+            If dialog.ShowDialog(Me) = DialogResult.OK Then
+                txtMinecraftRoot.Text = dialog.SelectedPath
+                RefreshGamesList(dialog.SelectedPath, SelectedVersion)
+            End If
+        End Using
     End Sub
 
     Private Sub BrowseJava(sender As Object, e As EventArgs)
@@ -231,6 +281,43 @@ Public Class SettingsForm
             If dialog.ShowDialog(Me) = DialogResult.OK Then
                 txtJava.Text = dialog.FileName
             End If
+        End Using
+    End Sub
+
+    Private Sub RenameSelectedVersion(sender As Object, e As EventArgs)
+        If cmbGames.SelectedItem Is Nothing Then
+            MessageBox.Show(Me, "请先在游戏列表中选择一个版本。", "重命名版本",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        If LauncherApi.HasRunningGame() Then
+            MessageBox.Show(Me, "Minecraft 正在运行，请先退出游戏再重命名版本。", "重命名版本",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+
+        Dim oldId As String = cmbGames.SelectedItem.ToString()
+        Dim rootPath As String = _listedGameRoot
+        If String.IsNullOrWhiteSpace(rootPath) Then rootPath = txtMinecraftRoot.Text.Trim()
+        If Not Directory.Exists(Path.Combine(rootPath, "versions")) Then
+            MessageBox.Show(Me, "当前游戏目录下没有 versions 文件夹。", "重命名版本",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+
+        Using dialog As New RenameVersionDialog(oldId, rootPath)
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            Try
+                Dim result = VersionManager.RenameVersion(rootPath, oldId, dialog.NewVersionName)
+                Dim referenceText As String = If(result.UpdatedReferenceFiles.Count > 0,
+                                                 vbCrLf & "同时更新了 " & result.UpdatedReferenceFiles.Count & " 个版本的继承引用。", "")
+                MessageBox.Show(Me, "版本已重命名为「" & result.NewId & "」。" & referenceText,
+                                "重命名版本", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                RefreshGamesList(rootPath, result.NewId)
+            Catch ex As Exception
+                MessageBox.Show(Me, "重命名失败：" & ex.Message, "重命名版本",
+                                MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
         End Using
     End Sub
 
@@ -277,7 +364,7 @@ Public Class SettingsForm
 
     Private Sub DeleteSelectedGame(sender As Object, e As EventArgs)
         If cmbGames.SelectedItem Is Nothing Then Return
-        Dim answer = MessageBox.Show(Me, "确定删除选中的游戏“" & cmbGames.SelectedItem.ToString() & "”吗？",
+        Dim answer = MessageBox.Show(Me, "确定删除选中的游戏「" & cmbGames.SelectedItem.ToString() & "」吗？",
                                      "删除选中游戏", MessageBoxButtons.YesNo, MessageBoxIcon.Warning)
         If answer = DialogResult.Yes Then
             MessageBox.Show(Me, "删除接口已预留，后续接入游戏配置管理。", "删除选中游戏",
@@ -300,8 +387,40 @@ Public Class SettingsForm
             Return
         End If
 
+        If String.IsNullOrWhiteSpace(txtMinecraftRoot.Text) Then
+            MessageBox.Show(Me, "请选择 Minecraft 游戏目录。", "保存设置",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            txtMinecraftRoot.Focus()
+            Return
+        End If
+        Dim rootPath As String
+        Try
+            rootPath = Path.GetFullPath(txtMinecraftRoot.Text.Trim())
+        Catch
+            MessageBox.Show(Me, "游戏目录路径无效，请重新选择。", "保存设置",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            txtMinecraftRoot.Focus()
+            Return
+        End Try
+        If Not Directory.Exists(rootPath) Then
+            MessageBox.Show(Me, "游戏目录不存在，请重新选择。", "保存设置",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            txtMinecraftRoot.Focus()
+            Return
+        End If
+        If Not Directory.Exists(Path.Combine(rootPath, "versions")) Then
+            If MessageBox.Show(Me, "该目录下没有 versions 文件夹，版本列表可能为空。仍要保存吗？",
+                               "保存设置", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
+                Return
+            End If
+        End If
+        If Not String.Equals(_listedGameRoot, rootPath, StringComparison.OrdinalIgnoreCase) Then
+            RefreshGamesList(rootPath, SelectedVersion)
+        End If
+
         Dim s As New LauncherSettings With {
             .GameName = txtName.Text.Trim(),
+            .MinecraftRoot = rootPath,
             .OnlineLogin = LauncherApi.CurrentAccount IsNot Nothing,
             .AutoMemory = rbAutoMemory.Checked,
             .MemoryMb = memory,
