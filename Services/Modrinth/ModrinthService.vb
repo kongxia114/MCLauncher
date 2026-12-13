@@ -72,6 +72,28 @@ Public NotInheritable Class ModrinthService
         Dim projectId As String = If(String.IsNullOrWhiteSpace(project.Id), project.Slug, project.Id)
         If String.IsNullOrWhiteSpace(projectId) Then Return result
         Dim json As String = Await Http.GetStringAsync(ApiRoot & "/project/" & Uri.EscapeDataString(projectId) & "/version").ConfigureAwait(False)
+        Return ParseVersions(json)
+    End Function
+
+    ''' <summary>获取指定游戏版本/加载器下最新的稳定项目文件，用于自动补装 Fabric API。</summary>
+    Public Shared Async Function GetCompatibleVersionAsync(projectSlug As String, gameVersion As String,
+                                                           loaderKey As String) As Task(Of ModrinthVersion)
+        If String.IsNullOrWhiteSpace(projectSlug) OrElse String.IsNullOrWhiteSpace(gameVersion) Then Return Nothing
+        Dim gameFacet As String = "[""" & gameVersion & """]"
+        Dim loaderFacet As String = "[""" & loaderKey & """]"
+        Dim url As String = ApiRoot & "/project/" & Uri.EscapeDataString(projectSlug) & "/version" &
+                            "?game_versions=" & Uri.EscapeDataString(gameFacet) &
+                            "&loaders=" & Uri.EscapeDataString(loaderFacet)
+        Dim json As String = Await Http.GetStringAsync(url).ConfigureAwait(False)
+        Dim versions = ParseVersions(json)
+        Dim preferred = versions.FirstOrDefault(Function(item) item.PrimaryFile IsNot Nothing AndAlso
+                                                           String.Equals(item.VersionType, "release", StringComparison.OrdinalIgnoreCase))
+        If preferred IsNot Nothing Then Return preferred
+        Return versions.FirstOrDefault(Function(item) item.PrimaryFile IsNot Nothing)
+    End Function
+
+    Private Shared Function ParseVersions(json As String) As List(Of ModrinthVersion)
+        Dim result As New List(Of ModrinthVersion)()
         Using document = JsonDocument.Parse(json)
             If document.RootElement.ValueKind <> JsonValueKind.Array Then Return result
             For Each item In document.RootElement.EnumerateArray()
@@ -140,12 +162,19 @@ Public NotInheritable Class ModrinthService
                 Using output As New FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, True)
                     Dim buffer(81919) As Byte
                     Dim received As Long = 0
+                    Dim lastPercent As Integer = -1
                     While True
                         Dim read As Integer = Await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(False)
                         If read = 0 Then Exit While
                         Await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(False)
                         received += read
-                        If total > 0 Then progress?.Report(CInt(Math.Min(100, received * 100 \ total)))
+                        If total > 0 Then
+                            Dim percent As Integer = CInt(Math.Min(100, received * 100 \ total))
+                            If percent <> lastPercent Then
+                                lastPercent = percent
+                                progress?.Report(percent)
+                            End If
+                        End If
                     End While
                 End Using
             End Using

@@ -85,14 +85,54 @@ Public NotInheritable Class VersionInstallService
             File.WriteAllText(versionFile, profile.ToJsonString(New JsonSerializerOptions With {.WriteIndented = True}),
                               New Text.UTF8Encoding(False))
 
+            Dim apiMessage As String = Await TryInstallFabricApiAsync(mcVersion, targetId, progress, cancellationToken).ConfigureAwait(False)
+            Dim message As String = "已安装 " & targetId & "。库文件将在启动时自动补全。"
+            If Not String.IsNullOrWhiteSpace(apiMessage) Then message &= " " & apiMessage
             progress?.Report("安装完成：" & targetId)
             Return New VersionInstallResult With {
                 .Success = True,
-                .Message = "已安装 " & targetId & "。库文件将在启动时自动补全。",
+                .Message = message,
                 .VersionId = targetId
             }
         Catch ex As Exception
             Return New VersionInstallResult With {.Success = False, .Message = ex.Message}
+        End Try
+    End Function
+
+    Private Shared Async Function TryInstallFabricApiAsync(mcVersion As String, versionId As String,
+                                                           progress As IProgress(Of String),
+                                                           cancellationToken As CancellationToken) As Task(Of String)
+        Try
+            progress?.Report("匹配 Fabric API 版本...")
+            Dim apiVersion = Await ModrinthService.GetCompatibleVersionAsync("fabric-api", mcVersion, "fabric").ConfigureAwait(False)
+            If apiVersion Is Nothing OrElse apiVersion.PrimaryFile Is Nothing Then
+                Return "未找到匹配的 Fabric API，可稍后手动安装。"
+            End If
+            Dim apiFile = apiVersion.PrimaryFile
+            Dim settings As LauncherSettings
+            Try
+                settings = LauncherApi.LoadSettings()
+            Catch
+                settings = New LauncherSettings()
+            End Try
+            Dim modsDirectory As String
+            If settings.SaveToVersion Then
+                modsDirectory = Path.Combine(LauncherApi.MinecraftDirectory, "versions", versionId, "mods")
+            Else
+                modsDirectory = Path.Combine(LauncherApi.MinecraftDirectory, "mods")
+            End If
+            Directory.CreateDirectory(modsDirectory)
+            Dim destination As String = Path.Combine(modsDirectory, Path.GetFileName(apiFile.FileName))
+            If File.Exists(destination) Then Return "Fabric API 已存在，跳过下载。"
+            progress?.Report("下载 Fabric API " & apiVersion.VersionNumber & "...")
+            Dim percentProgress As New Progress(Of Integer)(Sub(value)
+                                                                progress?.Report("下载 Fabric API " & value & "%")
+                                                            End Sub)
+            Await ModrinthService.DownloadFileAsync(apiFile.Url, modsDirectory, apiFile.FileName,
+                                                     percentProgress, cancellationToken).ConfigureAwait(False)
+            Return "已自动安装 Fabric API " & apiVersion.VersionNumber & "。"
+        Catch ex As Exception
+            Return "Fabric API 自动安装失败：" & ex.Message
         End Try
     End Function
 

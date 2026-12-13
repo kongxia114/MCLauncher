@@ -148,7 +148,7 @@ Public Class VersionInstallForm
         Controls.Add(cmbLoaderVersion)
 
         Dim note As New Label With {
-            .Text = "OptiFine 安装器将在后续接入",
+            .Text = "Fabric / Quilt 自动补装 Fabric API · OptiFine 后续",
             .AutoSize = True,
             .Font = UiDraw.UIFont(8.2F),
             .ForeColor = Color.FromArgb(84, 102, 117),
@@ -310,7 +310,7 @@ Public Class VersionInstallForm
             End If
         ElseIf key = "fabric" OrElse key = "quilt" Then
             btnInstall.Enabled = True
-            lblStatus.Text = "选择版本后开始安装；库文件会在启动时补全。"
+            lblStatus.Text = "选择版本后开始安装；会自动下载匹配的 Fabric API。"
         Else
             lblStatus.Text = catalog.Name & " 安装器尚未接入，当前版本可查看但暂不能安装。"
         End If
