@@ -32,6 +32,10 @@ Public Class Form1
         Me.KeyPreview = True
 
         SetRandomBackground()
+        Try
+            Me.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)
+        Catch
+        End Try
         LauncherApi.RestoreAccount()
         BuildUi()
         UpdateFooter()
