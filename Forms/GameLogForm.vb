@@ -1,14 +1,16 @@
+Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.IO
 Imports System.Linq
 Imports System.Text
+Imports System.Text.RegularExpressions
 Imports System.Windows.Forms
 
-''' <summary>独立游戏日志窗口：流式显示游戏输出，支持过滤、自动滚动、导出和结束进程。</summary>
+''' <summary>独立游戏日志窗口：流式显示游戏输出，支持等级筛选、自动滚动、导出和结束进程。</summary>
 Public Class GameLogForm
     Inherits LauncherDialog
 
-    Private rtbLog As RichTextBox
+    Private dgvLog As DataGridView
     Private cmbLimit As ComboBox
     Private lblFatal As Label
     Private lblError As Label
@@ -19,18 +21,36 @@ Public Class GameLogForm
     Private chkAutoScroll As CheckBox
     Private lblRunState As Label
     Private btnStop As GlassButton
-    Private _fatalCount As Integer
-    Private _errorCount As Integer
-    Private _warnCount As Integer
-    Private _infoCount As Integer
-    Private _debugCount As Integer
-    Private _displayedLines As Integer
+
+    Private ReadOnly _counts(4) As Integer
+    Private ReadOnly _levelVisible As Boolean() = {True, True, True, True, True}
+    Private ReadOnly _entries As New List(Of LogEntry)()
+    Private ReadOnly _counterLabels(4) As Label
+    Private ReadOnly _counterColors(4) As Color
+    Private _counterNormalFont As Font
+    Private _counterHiddenFont As Font
     Private _subscribed As Boolean
+    Private _pendingLevel As String = ""
+    Private _pendingTimestamp As String = ""
+
+    Private Shared ReadOnly LevelNames As String() = {"致命", "错误", "警告", "信息", "调试"}
+    Private Shared ReadOnly LevelColors As Color() = {
+        Color.FromArgb(176, 45, 39),
+        Color.FromArgb(196, 93, 42),
+        Color.FromArgb(153, 108, 18),
+        Color.FromArgb(38, 108, 86),
+        Color.FromArgb(86, 104, 118)
+    }
 
     Private Shared ReadOnly NoiseFragments As String() = {
         "LWJGL", "OpenAL", "Picked up", "Created:", "Reloading ResourceManager",
         "Sound engine", "SoundEngine", "Starting up SoundSystem", "Stopping SoundSystem"
     }
+
+    Private Class LogEntry
+        Public Property Text As String = ""
+        Public Property Level As Integer
+    End Class
 
     Public Sub New()
         MyBase.New("游戏日志", New Size(940, 600))
@@ -52,13 +72,14 @@ Public Class GameLogForm
         AddHandler cmbLimit.SelectedIndexChanged, AddressOf LineLimitChanged
         Controls.Add(cmbLimit)
 
-        lblFatal = AddCounter("致命", 142, Color.FromArgb(176, 45, 39))
-        lblError = AddCounter("错误", 212, Color.FromArgb(196, 93, 42))
-        lblWarn = AddCounter("警告", 290, Color.FromArgb(153, 108, 18))
-        lblInfo = AddCounter("信息", 368, Color.FromArgb(38, 108, 86))
-        lblDebug = AddCounter("调试", 438, Color.FromArgb(86, 104, 118))
+        lblFatal = AddCounter(0, 142)
+        lblError = AddCounter(1, 212)
+        lblWarn = AddCounter(2, 290)
+        lblInfo = AddCounter(3, 368)
+        lblDebug = AddCounter(4, 438)
 
         chkNoise = AddCheck("过滤噪音", 520, 40, True)
+        AddHandler chkNoise.CheckedChanged, Sub(sender, e) RebuildLogView()
         chkAutoScroll = AddCheck("自动滚动", 625, 40, True)
         AddHandler chkAutoScroll.CheckedChanged, Sub(sender, e) ScrollToBottomIfNeeded()
 
@@ -81,31 +102,61 @@ Public Class GameLogForm
         AddHandler btnStop.Click, AddressOf StopGame
         AddHandler btnClear.Click, Sub(sender, e) ClearLog()
 
-        rtbLog = New RichTextBox With {
+        dgvLog = New DataGridView With {
             .Location = New Point(18, 116),
             .Size = New Size(904, 430),
-            .BackColor = Color.FromArgb(24, 31, 38),
-            .ForeColor = Color.FromArgb(220, 230, 237),
-            .Font = New Font("Consolas", 9.5F, FontStyle.Regular),
+            .BackgroundColor = Color.White,
             .BorderStyle = BorderStyle.FixedSingle,
             .ReadOnly = True,
-            .WordWrap = False,
-            .DetectUrls = False,
-            .ScrollBars = RichTextBoxScrollBars.Vertical,
-            .HideSelection = False
+            .AllowUserToAddRows = False,
+            .AllowUserToDeleteRows = False,
+            .AllowUserToResizeRows = False,
+            .RowHeadersVisible = False,
+            .ColumnHeadersVisible = False,
+            .MultiSelect = False,
+            .SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            .Font = New Font("Consolas", 9.5F, FontStyle.Regular),
+            .GridColor = Color.FromArgb(216, 222, 228),
+            .CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+            .ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None,
+            .EnableHeadersVisualStyles = False,
+            .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None,
+            .ScrollBars = ScrollBars.Both,
+            .ShowCellToolTips = True,
+            .ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableAlwaysIncludeHeaderText
         }
-        Controls.Add(rtbLog)
+        dgvLog.RowTemplate.Height = 22
+        dgvLog.DefaultCellStyle = New DataGridViewCellStyle With {
+            .BackColor = Color.White,
+            .ForeColor = Color.Black,
+            .SelectionBackColor = Color.FromArgb(224, 238, 248),
+            .SelectionForeColor = Color.Black,
+            .Padding = New Padding(4, 0, 4, 0),
+            .WrapMode = DataGridViewTriState.False
+        }
+        Dim column As New DataGridViewTextBoxColumn With {
+            .HeaderText = "",
+            .Width = 3000,
+            .ReadOnly = True,
+            .SortMode = DataGridViewColumnSortMode.NotSortable
+        }
+        dgvLog.Columns.Add(column)
+        Controls.Add(dgvLog)
 
         Dim note As New Label With {
-            .Text = "游戏输出会同时写入 latest.log；关闭本窗口不会结束游戏。",
+            .Text = "游戏输出会同时写入 latest.log；关闭本窗口不会结束游戏。点击顶部等级可隐藏/显示对应日志。",
             .AutoSize = False,
             .Font = UiDraw.UIFont(8.0F),
             .ForeColor = Color.FromArgb(87, 103, 117),
             .BackColor = Color.Transparent,
             .Location = New Point(18, 556),
-            .Size = New Size(600, 20)
+            .Size = New Size(760, 20)
         }
         Controls.Add(note)
+
+        _counterNormalFont = New Font(UiDraw.UIFont(8.3F), FontStyle.Regular)
+        _counterHiddenFont = New Font(UiDraw.UIFont(8.3F), FontStyle.Strikeout)
+        UpdateCounters()
 
         AddHandler Shown, AddressOf GameLogShown
         AddHandler FormClosed, AddressOf GameLogClosed
@@ -117,9 +168,10 @@ Public Class GameLogForm
             _subscribed = True
         End If
         For Each line In GameLogBus.GetRecentLines()
-            AppendLine(line, True)
+            ProcessRawLine(line, True)
         Next
         UpdateRunState()
+        ScrollToBottomIfNeeded()
     End Sub
 
     Private Sub GameLogClosed(sender As Object, e As EventArgs)
@@ -142,63 +194,168 @@ Public Class GameLogForm
     End Sub
 
     Private Sub AppendLineFromBus(line As String)
-        AppendLine(line, True)
+        ProcessRawLine(line, True)
         UpdateRunState()
     End Sub
 
-    Private Sub AppendLine(line As String, countLine As Boolean)
-        If line Is Nothing Then Return
-        Dim level As Integer = ClassifyLine(line)
-        If countLine Then
-            Select Case level
-                Case 0 : _fatalCount += 1
-                Case 1 : _errorCount += 1
-                Case 2 : _warnCount += 1
-                Case 3 : _debugCount += 1
-                Case Else : _infoCount += 1
-            End Select
-            UpdateCounters()
-        End If
+    Private Sub ProcessRawLine(raw As String, countLine As Boolean)
+        If raw Is Nothing Then Return
+        Dim line As String = raw.TrimEnd(ControlChars.Cr, ControlChars.Lf)
+        If line.Length = 0 Then Return
 
-        If chkNoise.Checked AndAlso NoiseFragments.Any(Function(fragment) line.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0) Then
+        If line.IndexOf("<log4j:", StringComparison.OrdinalIgnoreCase) >= 0 Then
+            Dim levelAttr As String = ExtractAttribute(line, "level")
+            Dim timestampAttr As String = ExtractAttribute(line, "timestamp")
+            If levelAttr.Length > 0 Then _pendingLevel = levelAttr
+            If timestampAttr.Length > 0 Then _pendingTimestamp = timestampAttr
+            Dim message As String = ExtractCData(line)
+            If message.Length = 0 Then message = ExtractTagContent(line, "log4j:Message")
+            If message.Length > 0 Then
+                AddEntry(New LogEntry With {
+                    .Text = ComposeLog4jLine(message),
+                    .Level = ClassifyLevelName(_pendingLevel)
+                }, countLine)
+                ResetPendingXml()
+            End If
             Return
         End If
 
-        rtbLog.SelectionStart = rtbLog.TextLength
-        rtbLog.SelectionLength = 0
-        rtbLog.SelectionColor = LineColor(level)
-        rtbLog.AppendText(line & Environment.NewLine)
-        _displayedLines += 1
-        TrimDisplayedLines()
+        If line.StartsWith("</log4j:", StringComparison.OrdinalIgnoreCase) Then Return
+        If _pendingLevel.Length > 0 Then
+            AddEntry(New LogEntry With {
+                .Text = ComposeLog4jLine(line),
+                .Level = ClassifyLevelName(_pendingLevel)
+            }, countLine)
+            ResetPendingXml()
+            Return
+        End If
+        If line.StartsWith("<", StringComparison.Ordinal) AndAlso
+           line.IndexOf("log4j", StringComparison.OrdinalIgnoreCase) >= 0 Then
+            Return
+        End If
+
+        AddEntry(New LogEntry With {.Text = line, .Level = ClassifyLine(line)}, countLine)
+    End Sub
+
+    Private Function ComposeLog4jLine(message As String) As String
+        Dim level As String = If(String.IsNullOrWhiteSpace(_pendingLevel), "INFO", _pendingLevel.ToUpperInvariant())
+        Dim time As String = FormatTimestamp(_pendingTimestamp)
+        Dim prefix As String = If(time.Length > 0, "[" & time & "] ", "") & "[" & level & "] "
+        Return prefix & message.Trim()
+    End Function
+
+    Private Sub ResetPendingXml()
+        _pendingLevel = ""
+        _pendingTimestamp = ""
+    End Sub
+
+    Private Shared Function ExtractAttribute(text As String, name As String) As String
+        Dim match As Match = Regex.Match(text, "\b" & Regex.Escape(name) & "\s*=\s*""([^""]*)""",
+                                         RegexOptions.IgnoreCase)
+        If match.Success Then Return match.Groups(1).Value
+        Return ""
+    End Function
+
+    Private Shared Function ExtractCData(text As String) As String
+        Dim match As Match = Regex.Match(text, "<!\[CDATA\[(.*?)\]\]>", RegexOptions.Singleline)
+        If match.Success Then Return match.Groups(1).Value.Trim()
+        Return ""
+    End Function
+
+    Private Shared Function ExtractTagContent(text As String, tag As String) As String
+        Dim match As Match = Regex.Match(text, "<" & Regex.Escape(tag) & "[^>]*>(.*?)</" & Regex.Escape(tag) & ">",
+                                         RegexOptions.IgnoreCase Or RegexOptions.Singleline)
+        If Not match.Success Then Return ""
+        Return Regex.Replace(match.Groups(1).Value, "<[^>]+>", "").Trim()
+    End Function
+
+    Private Shared Function FormatTimestamp(value As String) As String
+        Dim millis As Long
+        If Long.TryParse(value, millis) AndAlso millis > 0 Then
+            Try
+                Return DateTimeOffset.FromUnixTimeMilliseconds(millis).ToLocalTime().ToString("HH:mm:ss")
+            Catch
+            End Try
+        End If
+        Return ""
+    End Function
+
+    Private Sub AddEntry(entry As LogEntry, countLine As Boolean)
+        If entry Is Nothing OrElse String.IsNullOrWhiteSpace(entry.Text) Then Return
+        If countLine Then
+            _counts(entry.Level) += 1
+            UpdateCounters()
+        End If
+        _entries.Add(entry)
+        If IsEntryVisible(entry) Then
+            dgvLog.Rows.Add(entry.Text)
+        End If
+        TrimStoredEntries()
         ScrollToBottomIfNeeded()
     End Sub
 
-    Private Sub TrimDisplayedLines()
-        Dim limit As Integer = SelectedLineLimit()
-        If _displayedLines <= limit Then Return
-        Dim removeCount As Integer = _displayedLines - limit
-        Dim cut As Integer = rtbLog.GetFirstCharIndexFromLine(removeCount)
-        If cut > 0 Then
-            rtbLog.Select(0, cut)
-            rtbLog.SelectedText = ""
-            _displayedLines -= removeCount
+    Private Function IsEntryVisible(entry As LogEntry) As Boolean
+        If Not _levelVisible(entry.Level) Then Return False
+        If chkNoise IsNot Nothing AndAlso chkNoise.Checked AndAlso
+           NoiseFragments.Any(Function(fragment) entry.Text.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0) Then
+            Return False
         End If
+        Return True
+    End Function
+
+    Private Sub TrimStoredEntries()
+        Dim limit As Integer = SelectedLineLimit()
+        While _entries.Count > limit
+            Dim old As LogEntry = _entries(0)
+            _entries.RemoveAt(0)
+            If IsEntryVisible(old) AndAlso dgvLog.Rows.Count > 0 Then
+                dgvLog.Rows.RemoveAt(0)
+            End If
+        End While
+    End Sub
+
+    Private Sub RebuildLogView()
+        If dgvLog Is Nothing Then Return
+        dgvLog.SuspendLayout()
+        Try
+            dgvLog.Rows.Clear()
+            For Each entry In _entries
+                If IsEntryVisible(entry) Then dgvLog.Rows.Add(entry.Text)
+            Next
+        Finally
+            dgvLog.ResumeLayout()
+        End Try
+        ScrollToBottomIfNeeded()
     End Sub
 
     Private Sub ScrollToBottomIfNeeded()
-        If chkAutoScroll Is Nothing OrElse Not chkAutoScroll.Checked OrElse rtbLog Is Nothing Then Return
-        rtbLog.SelectionStart = rtbLog.TextLength
-        rtbLog.SelectionLength = 0
-        rtbLog.ScrollToCaret()
+        If chkAutoScroll Is Nothing OrElse Not chkAutoScroll.Checked OrElse dgvLog Is Nothing Then Return
+        If dgvLog.Rows.Count = 0 Then Return
+        Try
+            dgvLog.FirstDisplayedScrollingRowIndex = dgvLog.Rows.Count - 1
+        Catch
+        End Try
     End Sub
 
     Private Sub UpdateCounters()
         If lblFatal Is Nothing Then Return
-        lblFatal.Text = "致命 " & _fatalCount.ToString()
-        lblError.Text = "错误 " & _errorCount.ToString()
-        lblWarn.Text = "警告 " & _warnCount.ToString()
-        lblInfo.Text = "信息 " & _infoCount.ToString()
-        lblDebug.Text = "调试 " & _debugCount.ToString()
+        For level As Integer = 0 To 4
+            Dim label As Label = _counterLabels(level)
+            If label Is Nothing Then Continue For
+            label.Text = LevelNames(level) & " " & _counts(level).ToString()
+            label.ForeColor = If(_levelVisible(level), _counterColors(level), Color.FromArgb(150, 158, 166))
+            label.Font = If(_levelVisible(level), _counterNormalFont, _counterHiddenFont)
+        Next
+    End Sub
+
+    Private Sub SeverityCounterClicked(sender As Object, e As EventArgs)
+        Dim label As Label = TryCast(sender, Label)
+        If label Is Nothing OrElse label.Tag Is Nothing Then Return
+        Dim level As Integer = CInt(label.Tag)
+        If level < 0 OrElse level > 4 Then Return
+        _levelVisible(level) = Not _levelVisible(level)
+        UpdateCounters()
+        RebuildLogView()
     End Sub
 
     Private Sub UpdateRunState()
@@ -215,19 +372,22 @@ Public Class GameLogForm
     End Sub
 
     Public Sub ClearLog()
-        If rtbLog IsNot Nothing Then rtbLog.Clear()
-        _fatalCount = 0
-        _errorCount = 0
-        _warnCount = 0
-        _infoCount = 0
-        _debugCount = 0
-        _displayedLines = 0
+        If dgvLog IsNot Nothing Then dgvLog.Rows.Clear()
+        _entries.Clear()
+        For level As Integer = 0 To 4
+            _counts(level) = 0
+        Next
+        ResetPendingXml()
         GameLogBus.Clear()
         UpdateCounters()
     End Sub
 
     Private Sub LineLimitChanged(sender As Object, e As EventArgs)
-        TrimDisplayedLines()
+        Dim limit As Integer = SelectedLineLimit()
+        If _entries.Count > limit Then
+            _entries.RemoveRange(0, _entries.Count - limit)
+        End If
+        RebuildLogView()
     End Sub
 
     Private Sub ExportLog(sender As Object, e As EventArgs)
@@ -237,7 +397,9 @@ Public Class GameLogForm
             dialog.FileName = "MCLauncher-log-" & DateTime.Now.ToString("yyyyMMdd-HHmmss") & ".txt"
             If dialog.ShowDialog(Me) = DialogResult.OK Then
                 Try
-                    File.WriteAllText(dialog.FileName, rtbLog.Text, New UTF8Encoding(False))
+                    Dim text As String = String.Join(Environment.NewLine,
+                        _entries.Where(Function(entry) IsEntryVisible(entry)).Select(Function(entry) entry.Text))
+                    File.WriteAllText(dialog.FileName, text, New UTF8Encoding(False))
                 Catch ex As Exception
                     MessageBox.Show(Me, "导出日志失败：" & ex.Message, "游戏日志",
                                     MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -270,17 +432,17 @@ Public Class GameLogForm
            line.IndexOf("Exception", StringComparison.OrdinalIgnoreCase) >= 0 Then Return 1
         If line.IndexOf("WARN", StringComparison.OrdinalIgnoreCase) >= 0 Then Return 2
         If line.IndexOf("DEBUG", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
-           line.IndexOf("TRACE", StringComparison.OrdinalIgnoreCase) >= 0 Then Return 3
-        Return 4
+           line.IndexOf("TRACE", StringComparison.OrdinalIgnoreCase) >= 0 Then Return 4
+        Return 3
     End Function
 
-    Private Shared Function LineColor(level As Integer) As Color
-        Select Case level
-            Case 0 : Return Color.FromArgb(255, 126, 120)
-            Case 1 : Return Color.FromArgb(255, 158, 112)
-            Case 2 : Return Color.FromArgb(245, 207, 113)
-            Case 3 : Return Color.FromArgb(151, 171, 187)
-            Case Else : Return Color.FromArgb(220, 230, 237)
+    Private Shared Function ClassifyLevelName(level As String) As Integer
+        Select Case If(level, "").Trim().ToUpperInvariant()
+            Case "FATAL" : Return 0
+            Case "ERROR" : Return 1
+            Case "WARN", "WARNING" : Return 2
+            Case "DEBUG", "TRACE" : Return 4
+            Case Else : Return 3
         End Select
     End Function
 
@@ -298,17 +460,22 @@ Public Class GameLogForm
         Return label
     End Function
 
-    Private Function AddCounter(title As String, x As Integer, color As Color) As Label
+    Private Function AddCounter(level As Integer, x As Integer) As Label
         Dim label As New Label With {
-            .Text = title & " 0",
+            .Text = LevelNames(level) & " 0",
             .AutoSize = False,
             .Font = UiDraw.UIFont(8.3F),
-            .ForeColor = color,
+            .ForeColor = LevelColors(level),
             .BackColor = Color.Transparent,
             .Location = New Point(x, 44),
-            .Size = New Size(70, 20)
+            .Size = New Size(70, 20),
+            .Cursor = Cursors.Hand,
+            .Tag = level
         }
+        AddHandler label.Click, AddressOf SeverityCounterClicked
         Controls.Add(label)
+        _counterLabels(level) = label
+        _counterColors(level) = LevelColors(level)
         Return label
     End Function
 
