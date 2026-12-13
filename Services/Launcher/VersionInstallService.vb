@@ -128,8 +128,9 @@ Public NotInheritable Class VersionInstallService
             Catch
                 settings = New LauncherSettings()
             End Try
+            Dim saveToVersion As Boolean = settings.AutoVersionIsolation OrElse settings.SaveToVersion
             Dim modsDirectory As String
-            If settings.SaveToVersion Then
+            If saveToVersion Then
                 modsDirectory = Path.Combine(LauncherApi.MinecraftDirectory, "versions", versionId, "mods")
             Else
                 modsDirectory = Path.Combine(LauncherApi.MinecraftDirectory, "mods")

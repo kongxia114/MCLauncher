@@ -26,7 +26,7 @@ Public Class Form1
         Me.Text = BuildInfo.DisplayName
         Me.ClientSize = New Size(WindowWidth, WindowHeight)
         Me.FormBorderStyle = FormBorderStyle.None
-        Me.StartPosition = FormStartPosition.CenterScreen
+        Me.StartPosition = FormStartPosition.Manual
         Me.AutoScaleMode = AutoScaleMode.None
         Me.BackColor = Color.FromArgb(34, 104, 160)
         Me.DoubleBuffered = True
@@ -41,7 +41,20 @@ Public Class Form1
         BuildUi()
         UpdateFooter()
         ApplyRoundedRegion()
+        CenterOnWorkingScreen()
         AddHandler Me.Shown, AddressOf Form1_Shown
+    End Sub
+
+    Private Sub CenterOnWorkingScreen()
+        Dim area As Rectangle = Screen.FromPoint(Cursor.Position).WorkingArea
+        Dim targetWidth As Integer = Math.Min(WindowWidth, Math.Max(360, area.Width - 24))
+        Dim targetHeight As Integer = Math.Min(WindowHeight, Math.Max(300, area.Height - 48))
+        If targetWidth <> Width OrElse targetHeight <> Height Then
+            ClientSize = New Size(targetWidth, targetHeight)
+            ApplyRoundedRegion()
+        End If
+        Location = New Point(area.Left + (area.Width - Width) \ 2,
+                             area.Top + (area.Height - Height) \ 2)
     End Sub
 
     Private Sub SetRandomBackground()
@@ -328,6 +341,7 @@ Public Class Form1
     End Sub
 
     Private Async Sub Form1_Shown(sender As Object, e As EventArgs)
+        CenterOnWorkingScreen()
         If _updateCheckStarted Then Return
         _updateCheckStarted = True
         Await CheckForUpdatesOnStartupAsync()

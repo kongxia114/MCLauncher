@@ -16,6 +16,7 @@ Public Class LauncherSettings
     Public Property RandomSkin As Boolean = True
     Public Property JavaPath As String = ""
     Public Property SaveToVersion As Boolean
+    Public Property AutoVersionIsolation As Boolean = True
     Public Property ShowGameLogOnLaunch As Boolean
     Public Property DebugMode As Boolean
 End Class
