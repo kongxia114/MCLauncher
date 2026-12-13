@@ -2,6 +2,18 @@
 
 本文件记录 MCLauncher 的主要更新。发布新版本时，请添加对应的 `## [版本号] - YYYY-MM-DD` 章节；发布工作流会优先读取该章节作为 Release 说明，找不到时回退到 `Unreleased`。
 
+## [Unreleased]
+
+### Added
+
+- 设置新增「自动识别版本隔离」，默认开启；版本目录存在专属数据或检测到 Forge/Fabric/Quilt/NeoForge/OptiFine 等加载器时自动隔离
+- 关闭自动识别后，仍可手动选择根目录或按版本隔离
+
+### Fixed
+
+- 主窗口启动时按当前屏幕工作区居中显示
+- 屏幕工作区较小时自动限制窗口尺寸，避免窗口跑出屏幕
+
 ## [5.2.3] - 2026-12-14
 
 ### Added
@@ -40,5 +52,5 @@
 - 自动更新安装时替换当前正在运行的 exe，不再要求固定文件名 `MCLauncher.exe`
 - 保留用户重命名后的文件名，静默等待退出后复制其他文件并重启同一路径
 
-[Unreleased]: https://github.com/kongxia114/MCLauncher/compare/v5.1.3...HEAD
+[Unreleased]: https://github.com/kongxia114/MCLauncher/compare/v5.2.3...HEAD
 [5.1.3]: https://github.com/kongxia114/MCLauncher/releases/tag/v5.1.3

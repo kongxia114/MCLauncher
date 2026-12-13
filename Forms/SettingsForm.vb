@@ -21,6 +21,7 @@ Public Class SettingsForm
     Private rbDefaultSkin As RadioButton
     Private rbSaveMinecraft As RadioButton
     Private rbSaveVersion As RadioButton
+    Private chkAutoIsolation As CheckBox
     Private cmbGames As ComboBox
     Private btnSave As GlassButton
     Private ReadOnly _initialVersion As String
@@ -138,13 +139,16 @@ Public Class SettingsForm
 
         rbSaveMinecraft = AddRadio(grpRight, "游戏数据保存在根目录（不隔离）", 28, 128, True)
         rbSaveVersion = AddRadio(grpRight, "按版本隔离保存到 versions\版本名\", 28, 154, False)
+        chkAutoIsolation = AddCheck(grpRight, "自动识别版本隔离（默认开启）", 28, 184)
+        chkAutoIsolation.Checked = True
+        AddHandler chkAutoIsolation.CheckedChanged, Sub(sender, e) UpdateIsolationControls()
         Dim note As New Label With {
-            .Text = "版本隔离会独立保存 mods、材质包、存档等。",
+            .Text = "自动模式：版本目录有专属数据或加载器时隔离。",
             .AutoSize = True,
             .Font = UiDraw.UIFont(8.0F),
             .ForeColor = Color.FromArgb(74, 91, 106),
             .BackColor = Color.Transparent,
-            .Location = New Point(15, 188)
+            .Location = New Point(15, 211)
         }
         grpRight.Controls.Add(note)
 
@@ -253,7 +257,16 @@ Public Class SettingsForm
         rbDefaultSkin.Checked = Not s.RandomSkin
         rbSaveMinecraft.Checked = Not s.SaveToVersion
         rbSaveVersion.Checked = s.SaveToVersion
+        chkAutoIsolation.Checked = s.AutoVersionIsolation
+        UpdateIsolationControls()
         UpdateAccountStatus()
+    End Sub
+
+    Private Sub UpdateIsolationControls()
+        If chkAutoIsolation Is Nothing Then Return
+        Dim autoMode As Boolean = chkAutoIsolation.Checked
+        If rbSaveMinecraft IsNot Nothing Then rbSaveMinecraft.Enabled = Not autoMode
+        If rbSaveVersion IsNot Nothing Then rbSaveVersion.Enabled = Not autoMode
     End Sub
 
     Private Sub RefreshGamesList(rootPath As String, Optional preferredVersion As String = Nothing)
@@ -505,6 +518,7 @@ Public Class SettingsForm
             .RandomSkin = rbRandomSkin.Checked,
             .JavaPath = SelectedJavaPath(),
             .SaveToVersion = rbSaveVersion.Checked,
+            .AutoVersionIsolation = chkAutoIsolation.Checked,
             .ShowGameLogOnLaunch = chkShowGameLog.Checked,
             .DebugMode = chkDebug.Checked
         }

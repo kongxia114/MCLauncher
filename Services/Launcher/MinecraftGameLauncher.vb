@@ -60,7 +60,8 @@ Friend Class MinecraftGameLauncher
         progress.Report("正在读取版本 " & versionId & "...")
         Dim version As ResolvedVersion = VersionResolver.Resolve(root, versionId)
 
-        Dim gameDirectory As String = If(settings.SaveToVersion, version.VersionDirectory, root)
+        Dim useVersionIsolation As Boolean = VersionIsolationPolicy.ShouldIsolate(version, settings)
+        Dim gameDirectory As String = If(useVersionIsolation, version.VersionDirectory, root)
         Directory.CreateDirectory(gameDirectory)
 
         Dim javaPath As String = Await JavaRuntimeLocator.ResolveJavaAsync(version, settings.JavaPath, progress).ConfigureAwait(False)
