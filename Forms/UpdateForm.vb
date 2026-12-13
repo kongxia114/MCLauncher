@@ -26,6 +26,16 @@ Public Class UpdateForm
     Private btnDownloadSelected As GlassButton
     Private lstModrinth As ListView
     Private lblModrinthStatus As Label
+    Private btnDetailBack As GlassButton
+    Private lblDetailDescription As Label
+    Private lblDetailGameVersion As Label
+    Private lblDetailLoader As Label
+    Private cmbDetailGameVersion As ComboBox
+    Private cmbDetailLoader As ComboBox
+    Private chkDetailPrerelease As CheckBox
+    Private btnDetailDownload As GlassButton
+    Private lblDetailStatus As Label
+    Private lstProjectVersions As ListView
 
     Private ReadOnly categoryItems As New Dictionary(Of String, ListViewItem)(StringComparer.Ordinal)
     Private activeCategory As String = "version"
@@ -34,6 +44,9 @@ Public Class UpdateForm
     Private searching As Boolean
     Private downloading As Boolean
     Private searchRequestId As Integer
+    Private detailOpen As Boolean
+    Private detailProject As ModrinthProject
+    Private detailVersions As New List(Of ModrinthVersion)()
     Private Shared ReadOnly Http As New HttpClient()
 
     Private Class VersionEntry
@@ -190,8 +203,9 @@ Public Class UpdateForm
 
         btnModrinthSearch = AddButton("搜索", 592, 57, 80)
         AddHandler btnModrinthSearch.Click, AddressOf ModrinthSearchClicked
-        btnDownloadSelected = AddButton("下载选中", 680, 57, 110)
-        AddHandler btnDownloadSelected.Click, AddressOf DownloadSelectedModrinth
+        btnDownloadSelected = AddButton("查看版本", 680, 57, 110)
+        AddHandler btnDownloadSelected.Click, AddressOf OpenSelectedProject
+        btnDownloadSelected.Enabled = False
 
         lblModrinthStatus = New Label With {
             .Text = "来源：Modrinth · 输入关键词搜索，双击条目可下载",
@@ -221,8 +235,116 @@ Public Class UpdateForm
         lstModrinth.Columns.Add("标题", 220)
         lstModrinth.Columns.Add("介绍", 440)
         AddHandler lstModrinth.SelectedIndexChanged, AddressOf ModrinthSelectionChanged
-        AddHandler lstModrinth.DoubleClick, AddressOf DownloadSelectedModrinth
+        AddHandler lstModrinth.DoubleClick, AddressOf OpenSelectedProject
         Controls.Add(lstModrinth)
+        BuildProjectDetail()
+    End Sub
+
+    Private Sub BuildProjectDetail()
+        btnDetailBack = AddButton("返回", 182, 34, 70)
+        AddHandler btnDetailBack.Click, Sub(sender, e) CloseProjectDetail()
+
+        lblDetailDescription = New Label With {
+            .Text = "",
+            .AutoSize = False,
+            .Font = UiDraw.UIFont(8.2F),
+            .ForeColor = Color.FromArgb(76, 93, 108),
+            .BackColor = Color.Transparent,
+            .Location = New Point(182, 63),
+            .Size = New Size(680, 20),
+            .AutoEllipsis = True
+        }
+        Controls.Add(lblDetailDescription)
+
+        lblDetailGameVersion = New Label With {
+            .Text = "版本",
+            .AutoSize = True,
+            .Font = UiDraw.UIFont(8.2F),
+            .ForeColor = Color.FromArgb(60, 78, 93),
+            .BackColor = Color.Transparent,
+            .Location = New Point(182, 91)
+        }
+        Controls.Add(lblDetailGameVersion)
+        cmbDetailGameVersion = New ComboBox With {
+            .DropDownStyle = ComboBoxStyle.DropDownList,
+            .FlatStyle = FlatStyle.Flat,
+            .Font = UiDraw.UIFont(8.5F),
+            .Location = New Point(220, 87),
+            .Size = New Size(110, 25)
+        }
+        AddHandler cmbDetailGameVersion.SelectedIndexChanged, Sub(sender, e) FilterProjectVersions()
+        Controls.Add(cmbDetailGameVersion)
+
+        lblDetailLoader = New Label With {
+            .Text = "加载器",
+            .AutoSize = True,
+            .Font = UiDraw.UIFont(8.2F),
+            .ForeColor = Color.FromArgb(60, 78, 93),
+            .BackColor = Color.Transparent,
+            .Location = New Point(340, 91)
+        }
+        Controls.Add(lblDetailLoader)
+        cmbDetailLoader = New ComboBox With {
+            .DropDownStyle = ComboBoxStyle.DropDownList,
+            .FlatStyle = FlatStyle.Flat,
+            .Font = UiDraw.UIFont(8.5F),
+            .Location = New Point(390, 87),
+            .Size = New Size(110, 25)
+        }
+        AddHandler cmbDetailLoader.SelectedIndexChanged, Sub(sender, e) FilterProjectVersions()
+        Controls.Add(cmbDetailLoader)
+
+        chkDetailPrerelease = New CheckBox With {
+            .Text = "显示预览版",
+            .AutoSize = True,
+            .Font = UiDraw.UIFont(8.3F),
+            .ForeColor = Color.FromArgb(52, 69, 84),
+            .BackColor = Color.Transparent,
+            .Location = New Point(512, 89),
+            .UseMnemonic = False
+        }
+        AddHandler chkDetailPrerelease.CheckedChanged, Sub(sender, e) FilterProjectVersions()
+        Controls.Add(chkDetailPrerelease)
+
+        btnDetailDownload = AddButton("下载选中", 742, 84, 120)
+        AddHandler btnDetailDownload.Click, AddressOf DownloadSelectedVersion
+        btnDetailDownload.Enabled = False
+
+        lblDetailStatus = New Label With {
+            .Text = "",
+            .AutoSize = False,
+            .Font = UiDraw.UIFont(8.2F),
+            .ForeColor = Color.FromArgb(82, 101, 116),
+            .BackColor = Color.Transparent,
+            .Location = New Point(182, 114),
+            .Size = New Size(680, 18),
+            .AutoEllipsis = True
+        }
+        Controls.Add(lblDetailStatus)
+
+        lstProjectVersions = New ListView With {
+            .View = View.Details,
+            .FullRowSelect = True,
+            .MultiSelect = False,
+            .HideSelection = False,
+            .HeaderStyle = ColumnHeaderStyle.Nonclickable,
+            .Font = UiDraw.UIFont(8.8F),
+            .Location = New Point(182, 136),
+            .Size = New Size(680, 344),
+            .BorderStyle = BorderStyle.FixedSingle,
+            .BackColor = Color.FromArgb(250, 252, 253),
+            .ForeColor = Color.FromArgb(44, 58, 70)
+        }
+        lstProjectVersions.Columns.Add("版本", 170)
+        lstProjectVersions.Columns.Add("游戏版本", 150)
+        lstProjectVersions.Columns.Add("加载器", 105)
+        lstProjectVersions.Columns.Add("发布时间", 95)
+        lstProjectVersions.Columns.Add("文件", 160)
+        AddHandler lstProjectVersions.SelectedIndexChanged, AddressOf DetailSelectionChanged
+        AddHandler lstProjectVersions.DoubleClick, AddressOf DownloadSelectedVersion
+        Controls.Add(lstProjectVersions)
+
+        SetDetailVisible(False)
     End Sub
 
     Private Function AddButton(text As String, x As Integer, y As Integer, width As Integer) As GlassButton
@@ -242,6 +364,19 @@ Public Class UpdateForm
         Return button
     End Function
 
+    Private Sub SetDetailVisible(visible As Boolean)
+        btnDetailBack.Visible = visible
+        lblDetailDescription.Visible = visible
+        lblDetailGameVersion.Visible = visible
+        lblDetailLoader.Visible = visible
+        cmbDetailGameVersion.Visible = visible
+        cmbDetailLoader.Visible = visible
+        chkDetailPrerelease.Visible = visible
+        btnDetailDownload.Visible = visible
+        lblDetailStatus.Visible = visible
+        lstProjectVersions.Visible = visible
+    End Sub
+
     Private Async Sub CategorySelected(sender As Object, e As EventArgs)
         If updatingCategory OrElse lvCategories.SelectedItems.Count = 0 Then Return
         Dim key As String = TryCast(lvCategories.SelectedItems(0).Tag, String)
@@ -256,6 +391,10 @@ Public Class UpdateForm
 
     Private Sub SwitchCategory(key As String)
         activeCategory = key
+        detailOpen = False
+        detailProject = Nothing
+        SetDetailVisible(False)
+        lblPageTitle.Location = New Point(182, 36)
         Dim isVersion = String.Equals(key, "version", StringComparison.Ordinal)
         lstVersions.Visible = isVersion AndAlso loaded
         lblLoading.Visible = isVersion AndAlso Not loaded
@@ -344,7 +483,7 @@ Public Class UpdateForm
                 row.Tag = project
                 lstModrinth.Items.Add(row)
             Next
-            lblModrinthStatus.Text = "来源：Modrinth · 显示 " & projects.Count & " 个结果；双击条目或点击「下载选中」"
+            lblModrinthStatus.Text = "来源：Modrinth · 显示 " & projects.Count & " 个结果；双击或点击「查看版本」"
         Catch ex As Exception
             If requestId = searchRequestId Then
                 lblModrinthStatus.Text = "Modrinth 搜索失败：" & ex.Message
@@ -363,13 +502,182 @@ Public Class UpdateForm
         End If
     End Sub
 
-    Private Async Sub DownloadSelectedModrinth(sender As Object, e As EventArgs)
-        If downloading OrElse activeCategory = "version" OrElse lstModrinth.SelectedItems.Count = 0 Then Return
+    Private Async Sub OpenSelectedProject(sender As Object, e As EventArgs)
+        If detailOpen OrElse activeCategory = "version" OrElse lstModrinth.SelectedItems.Count = 0 Then Return
         Dim project = TryCast(lstModrinth.SelectedItems(0).Tag, ModrinthProject)
         If project Is Nothing Then Return
+        Await OpenProjectDetailAsync(project)
+    End Sub
 
-        Dim defaultFolder = DefaultDownloadFolder(activeCategory)
-        Dim chosenFolder As String = ""
+    Private Async Function OpenProjectDetailAsync(project As ModrinthProject) As Task
+        detailOpen = True
+        detailProject = project
+        txtModrinthSearch.Visible = False
+        btnModrinthSearch.Visible = False
+        btnDownloadSelected.Visible = False
+        lblModrinthStatus.Visible = False
+        lstModrinth.Visible = False
+        SetDetailVisible(True)
+
+        lblPageTitle.Text = project.Title
+        lblPageTitle.Location = New Point(260, 36)
+        Dim author As String = If(String.IsNullOrWhiteSpace(project.Author), "未知", project.Author)
+        lblDetailDescription.Text = "作者：" & author & " · " & project.Description
+        lblDetailStatus.Text = "正在加载版本列表..."
+        btnDetailDownload.Enabled = False
+        lstProjectVersions.Items.Clear()
+        cmbDetailGameVersion.Items.Clear()
+        cmbDetailLoader.Items.Clear()
+        Try
+            Dim versions = Await ModrinthService.GetVersionsAsync(project)
+            If Not detailOpen OrElse Not Object.ReferenceEquals(detailProject, project) Then Return
+            detailVersions = versions
+            PopulateDetailFilters()
+            FilterProjectVersions()
+        Catch ex As Exception
+            If detailOpen Then lblDetailStatus.Text = "加载版本失败：" & ex.Message
+        End Try
+    End Function
+
+    Private Sub CloseProjectDetail()
+        detailOpen = False
+        detailProject = Nothing
+        SetDetailVisible(False)
+        lblPageTitle.Text = CategoryTitle(activeCategory)
+        lblPageTitle.Location = New Point(182, 36)
+        txtModrinthSearch.Visible = True
+        btnModrinthSearch.Visible = True
+        btnDownloadSelected.Visible = True
+        lblModrinthStatus.Visible = True
+        lstModrinth.Visible = True
+        btnDownloadSelected.Enabled = lstModrinth.SelectedItems.Count > 0
+    End Sub
+
+    Private Sub PopulateDetailFilters()
+        cmbDetailGameVersion.Items.Clear()
+        cmbDetailGameVersion.Items.Add("全部")
+        Dim gameVersions = detailVersions.SelectMany(Function(item) item.GameVersions).
+            Distinct(StringComparer.OrdinalIgnoreCase).
+            OrderByDescending(Function(item) item, StringComparer.OrdinalIgnoreCase)
+        For Each item In gameVersions
+            cmbDetailGameVersion.Items.Add(item)
+        Next
+        cmbDetailGameVersion.SelectedIndex = 0
+
+        cmbDetailLoader.Items.Clear()
+        cmbDetailLoader.Items.Add("全部")
+        Dim loaders = detailVersions.SelectMany(Function(item) item.Loaders).
+            Select(AddressOf LoaderLabel).
+            Distinct(StringComparer.OrdinalIgnoreCase).
+            OrderBy(Function(item) item, StringComparer.OrdinalIgnoreCase)
+        For Each item In loaders
+            cmbDetailLoader.Items.Add(item)
+        Next
+        cmbDetailLoader.SelectedIndex = 0
+        chkDetailPrerelease.Checked = False
+    End Sub
+
+    Private Sub FilterProjectVersions()
+        If lstProjectVersions Is Nothing OrElse detailVersions Is Nothing Then Return
+        Dim selectedGame As String = If(cmbDetailGameVersion.SelectedItem IsNot Nothing,
+                                        cmbDetailGameVersion.SelectedItem.ToString(), "全部")
+        Dim selectedLoader As String = If(cmbDetailLoader.SelectedItem IsNot Nothing,
+                                          cmbDetailLoader.SelectedItem.ToString(), "全部")
+        Dim showPrerelease As Boolean = chkDetailPrerelease.Checked
+
+        lstProjectVersions.BeginUpdate()
+        Try
+            lstProjectVersions.Items.Clear()
+            Dim shown As Integer = 0
+            For Each version In detailVersions
+                If Not showPrerelease AndAlso Not String.Equals(version.VersionType, "release", StringComparison.OrdinalIgnoreCase) Then
+                    Continue For
+                End If
+                If selectedGame <> "全部" AndAlso
+                   Not version.GameVersions.Any(Function(item) String.Equals(item, selectedGame, StringComparison.OrdinalIgnoreCase)) Then
+                    Continue For
+                End If
+                If selectedLoader <> "全部" AndAlso
+                   Not version.Loaders.Any(Function(item) String.Equals(LoaderLabel(item), selectedLoader, StringComparison.OrdinalIgnoreCase)) Then
+                    Continue For
+                End If
+
+                Dim row As New ListViewItem(If(String.IsNullOrWhiteSpace(version.VersionNumber), version.Name, version.VersionNumber))
+                row.SubItems.Add(String.Join(", ", version.GameVersions))
+                row.SubItems.Add(String.Join(", ", version.Loaders.Select(AddressOf LoaderLabel)))
+                row.SubItems.Add(If(version.DatePublished = DateTime.MinValue, "", version.DatePublished.ToString("yyyy-MM-dd")))
+                row.SubItems.Add(If(version.PrimaryFile Is Nothing, "", version.PrimaryFile.FileName))
+                row.Tag = version
+                lstProjectVersions.Items.Add(row)
+                shown += 1
+            Next
+            lblDetailStatus.Text = "筛选结果 " & shown & " 个版本 · 双击版本或点击「下载选中」"
+        Finally
+            lstProjectVersions.EndUpdate()
+        End Try
+        btnDetailDownload.Enabled = False
+    End Sub
+
+    Private Function LoaderLabel(value As String) As String
+        Select Case If(value, "").ToLowerInvariant()
+            Case "fabric" : Return "Fabric"
+            Case "forge" : Return "Forge"
+            Case "neoforge" : Return "NeoForge"
+            Case "quilt" : Return "Quilt"
+            Case "liteloader" : Return "LiteLoader"
+            Case Else : Return value
+        End Select
+    End Function
+
+    Private Sub DetailSelectionChanged(sender As Object, e As EventArgs)
+        If btnDetailDownload IsNot Nothing Then
+            btnDetailDownload.Enabled = detailOpen AndAlso Not downloading AndAlso
+                                        lstProjectVersions.SelectedItems.Count > 0
+        End If
+    End Sub
+
+    Private Async Sub DownloadSelectedVersion(sender As Object, e As EventArgs)
+        If downloading OrElse Not detailOpen OrElse lstProjectVersions.SelectedItems.Count = 0 Then Return
+        Dim version = TryCast(lstProjectVersions.SelectedItems(0).Tag, ModrinthVersion)
+        If version Is Nothing OrElse version.PrimaryFile Is Nothing Then
+            lblDetailStatus.Text = "该版本没有可下载的主文件。"
+            Return
+        End If
+
+        Dim chosenFolder As String = ChooseDownloadFolder(activeCategory)
+        If String.IsNullOrWhiteSpace(chosenFolder) Then Return
+
+        downloading = True
+        btnDetailDownload.Enabled = False
+        btnDetailBack.Enabled = False
+        Cursor = Cursors.WaitCursor
+        Try
+            Dim resourceFile = version.PrimaryFile
+            Dim destination As String = Path.Combine(chosenFolder, Path.GetFileName(resourceFile.FileName))
+            If File.Exists(destination) Then
+                If MessageBox.Show(Me, "文件已存在，是否覆盖？" & vbCrLf & destination, "下载资源",
+                                   MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+            End If
+            Dim progress As New Progress(Of Integer)(Sub(value)
+                                                          If Not IsDisposed Then
+                                                              lblDetailStatus.Text = "正在下载 " & resourceFile.FileName & "... " & value & "%"
+                                                          End If
+                                                      End Sub)
+            Dim savedPath = Await ModrinthService.DownloadFileAsync(resourceFile.Url, chosenFolder, resourceFile.FileName,
+                                                                     progress, Threading.CancellationToken.None)
+            lblDetailStatus.Text = "下载完成：" & savedPath
+        Catch ex As Exception
+            lblDetailStatus.Text = "下载失败：" & ex.Message
+        Finally
+            Cursor = Cursors.Default
+            downloading = False
+            btnDetailBack.Enabled = True
+            btnDetailDownload.Enabled = lstProjectVersions.SelectedItems.Count > 0
+        End Try
+    End Sub
+
+    Private Function ChooseDownloadFolder(category As String) As String
+        Dim defaultFolder = DefaultDownloadFolder(category)
         Using dialog As New FolderBrowserDialog()
             dialog.Description = "选择保存目录（模组默认保存到游戏目录下的 mods）"
             dialog.UseDescriptionForTitle = True
@@ -381,40 +689,10 @@ Public Class UpdateForm
             Else
                 dialog.SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             End If
-            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-            chosenFolder = dialog.SelectedPath
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return ""
+            Return dialog.SelectedPath
         End Using
-
-        downloading = True
-        btnDownloadSelected.Enabled = False
-        btnModrinthSearch.Enabled = False
-        Cursor = Cursors.WaitCursor
-        Try
-            lblModrinthStatus.Text = "正在获取文件信息..."
-            Dim resourceFile = Await ModrinthService.GetPrimaryFileAsync(project)
-            If resourceFile Is Nothing Then Throw New InvalidOperationException("该项目没有可下载文件。")
-            Dim destination As String = Path.Combine(chosenFolder, Path.GetFileName(resourceFile.FileName))
-            If File.Exists(destination) Then
-                If MessageBox.Show(Me, "文件已存在，是否覆盖？" & vbCrLf & destination, "下载资源",
-                                   MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
-            End If
-            Dim progress As New Progress(Of Integer)(Sub(value)
-                                                          If Not IsDisposed Then
-                                                              lblModrinthStatus.Text = "正在下载 " & resourceFile.FileName & "... " & value & "%"
-                                                          End If
-                                                      End Sub)
-            Dim savedPath = Await ModrinthService.DownloadFileAsync(resourceFile.Url, chosenFolder, resourceFile.FileName,
-                                                                     progress, Threading.CancellationToken.None)
-            lblModrinthStatus.Text = "下载完成：" & savedPath
-        Catch ex As Exception
-            lblModrinthStatus.Text = "下载失败：" & ex.Message
-        Finally
-            Cursor = Cursors.Default
-            downloading = False
-            btnModrinthSearch.Enabled = True
-            btnDownloadSelected.Enabled = lstModrinth.SelectedItems.Count > 0
-        End Try
-    End Sub
+    End Function
 
     Private Function DefaultDownloadFolder(category As String) As String
         Dim root = LauncherApi.MinecraftDirectory

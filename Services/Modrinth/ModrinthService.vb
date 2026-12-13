@@ -1,5 +1,7 @@
 Imports System.Collections.Generic
+Imports System.Globalization
 Imports System.IO
+Imports System.Linq
 Imports System.Net
 Imports System.Net.Http
 Imports System.Text.Json
@@ -9,9 +11,21 @@ Imports System.Threading.Tasks
 Public Class ModrinthProject
     Public Property Id As String = ""
     Public Property Slug As String = ""
+    Public Property Author As String = ""
     Public Property Title As String = ""
     Public Property Description As String = ""
     Public Property LatestVersionId As String = ""
+End Class
+
+Public Class ModrinthVersion
+    Public Property Id As String = ""
+    Public Property Name As String = ""
+    Public Property VersionNumber As String = ""
+    Public Property GameVersions As New List(Of String)()
+    Public Property Loaders As New List(Of String)()
+    Public Property DatePublished As DateTime
+    Public Property VersionType As String = ""
+    Public Property PrimaryFile As ModrinthFile
 End Class
 
 Public Class ModrinthFile
@@ -42,12 +56,51 @@ Public NotInheritable Class ModrinthService
                 result.Add(New ModrinthProject With {
                     .Id = GetString(hit, "project_id"),
                     .Slug = GetString(hit, "slug"),
+                    .Author = GetString(hit, "author"),
                     .Title = GetString(hit, "title"),
                     .Description = GetString(hit, "description"),
                     .LatestVersionId = GetString(hit, "latest_version")
                 })
             Next
         End Using
+        Return result
+    End Function
+
+    Public Shared Async Function GetVersionsAsync(project As ModrinthProject) As Task(Of List(Of ModrinthVersion))
+        Dim result As New List(Of ModrinthVersion)()
+        If project Is Nothing Then Return result
+        Dim projectId As String = If(String.IsNullOrWhiteSpace(project.Id), project.Slug, project.Id)
+        If String.IsNullOrWhiteSpace(projectId) Then Return result
+        Dim json As String = Await Http.GetStringAsync(ApiRoot & "/project/" & Uri.EscapeDataString(projectId) & "/version").ConfigureAwait(False)
+        Using document = JsonDocument.Parse(json)
+            If document.RootElement.ValueKind <> JsonValueKind.Array Then Return result
+            For Each item In document.RootElement.EnumerateArray()
+                Dim published As DateTime
+                DateTime.TryParse(GetString(item, "date_published"), CultureInfo.InvariantCulture,
+                                  DateTimeStyles.RoundtripKind, published)
+                result.Add(New ModrinthVersion With {
+                    .Id = GetString(item, "id"),
+                    .Name = GetString(item, "name"),
+                    .VersionNumber = GetString(item, "version_number"),
+                    .GameVersions = ReadStringList(item, "game_versions"),
+                    .Loaders = ReadStringList(item, "loaders"),
+                    .DatePublished = published,
+                    .VersionType = GetString(item, "version_type"),
+                    .PrimaryFile = ReadFileFromVersionElement(item)
+                })
+            Next
+        End Using
+        Return result.OrderByDescending(Function(item) item.DatePublished).ToList()
+    End Function
+
+    Private Shared Function ReadStringList(element As JsonElement, propertyName As String) As List(Of String)
+        Dim result As New List(Of String)()
+        Dim value As JsonElement
+        If element.TryGetProperty(propertyName, value) AndAlso value.ValueKind = JsonValueKind.Array Then
+            For Each item In value.EnumerateArray()
+                If item.ValueKind = JsonValueKind.String Then result.Add(item.GetString())
+            Next
+        End If
         Return result
     End Function
 
