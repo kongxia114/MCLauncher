@@ -44,7 +44,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(13.0F, FontStyle.Bold),
             .ForeColor = Color.FromArgb(35, 53, 69),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 18)
+            .Location = New Point(24, 40)
         }
         Controls.Add(title)
 
@@ -54,7 +54,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.5F),
             .ForeColor = Color.FromArgb(75, 93, 108),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 46)
+            .Location = New Point(24, 66)
         }
         Controls.Add(subtitle)
 
@@ -64,13 +64,13 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.5F),
             .ForeColor = Color.FromArgb(54, 71, 86),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 79)
+            .Location = New Point(24, 88)
         }
         Controls.Add(nameLabel)
 
         txtName = New TextBox With {
             .Font = UiDraw.UIFont(9.0F),
-            .Location = New Point(96, 75),
+            .Location = New Point(96, 84),
             .Size = New Size(320, 25),
             .Text = autoTargetName
         }
@@ -83,7 +83,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.2F),
             .ForeColor = Color.FromArgb(80, 98, 113),
             .BackColor = Color.Transparent,
-            .Location = New Point(96, 104),
+            .Location = New Point(96, 113),
             .Size = New Size(640, 20),
             .AutoEllipsis = True
         }
@@ -95,7 +95,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.5F),
             .ForeColor = Color.FromArgb(54, 71, 86),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 132)
+            .Location = New Point(24, 141)
         }
         Controls.Add(loaderLabel)
 
@@ -106,7 +106,7 @@ Public Class VersionInstallForm
             .HideSelection = False,
             .HeaderStyle = ColumnHeaderStyle.Nonclickable,
             .Font = UiDraw.UIFont(8.8F),
-            .Location = New Point(24, 154),
+            .Location = New Point(24, 163),
             .Size = New Size(712, 168),
             .BorderStyle = BorderStyle.FixedSingle,
             .BackColor = Color.FromArgb(250, 252, 253),
@@ -132,7 +132,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.5F),
             .ForeColor = Color.FromArgb(54, 71, 86),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 334)
+            .Location = New Point(24, 343)
         }
         Controls.Add(versionLabel)
 
@@ -140,7 +140,7 @@ Public Class VersionInstallForm
             .DropDownStyle = ComboBoxStyle.DropDownList,
             .FlatStyle = FlatStyle.Flat,
             .Font = UiDraw.UIFont(8.8F),
-            .Location = New Point(112, 330),
+            .Location = New Point(112, 339),
             .Size = New Size(260, 25),
             .Enabled = False
         }
@@ -153,7 +153,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.2F),
             .ForeColor = Color.FromArgb(84, 102, 117),
             .BackColor = Color.Transparent,
-            .Location = New Point(390, 335)
+            .Location = New Point(390, 344)
         }
         Controls.Add(note)
 
@@ -163,7 +163,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.3F),
             .ForeColor = Color.FromArgb(73, 92, 108),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 365),
+            .Location = New Point(24, 374),
             .Size = New Size(712, 36),
             .AutoEllipsis = True
         }
@@ -172,15 +172,15 @@ Public Class VersionInstallForm
         progress = New ProgressBar With {
             .Style = ProgressBarStyle.Marquee,
             .MarqueeAnimationSpeed = 25,
-            .Location = New Point(24, 406),
+            .Location = New Point(24, 415),
             .Size = New Size(712, 12),
             .Visible = False
         }
         Controls.Add(progress)
 
-        btnCancel = MakeButton("取消", 532, 440, 96)
+        btnCancel = MakeButton("取消", 532, 446, 96)
         AddHandler btnCancel.Click, Sub(sender, e) Close()
-        btnInstall = MakeButton("开始安装", 636, 440, 100)
+        btnInstall = MakeButton("开始安装", 636, 446, 100)
         btnInstall.FillColor = Color.FromArgb(255, 213, 234, 219)
         btnInstall.HoverFillColor = Color.FromArgb(255, 225, 242, 231)
         btnInstall.PressedFillColor = Color.FromArgb(255, 190, 219, 201)
@@ -314,6 +314,7 @@ Public Class VersionInstallForm
         Else
             lblStatus.Text = catalog.Name & " 安装器尚未接入，当前版本可查看但暂不能安装。"
         End If
+        nameEdited = False
         ApplySuggestedName()
         UpdatePath()
     End Sub

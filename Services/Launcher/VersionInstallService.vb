@@ -85,6 +85,7 @@ Public NotInheritable Class VersionInstallService
             File.WriteAllText(versionFile, profile.ToJsonString(New JsonSerializerOptions With {.WriteIndented = True}),
                               New Text.UTF8Encoding(False))
 
+            progress?.Report("加载器安装完成：" & targetId & "，开始补装 Fabric API...")
             Dim apiMessage As String = Await TryInstallFabricApiAsync(mcVersion, targetId, progress, cancellationToken).ConfigureAwait(False)
             Dim message As String = "已安装 " & targetId & "。库文件将在启动时自动补全。"
             If Not String.IsNullOrWhiteSpace(apiMessage) Then message &= " " & apiMessage
