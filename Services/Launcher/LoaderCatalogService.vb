@@ -72,8 +72,13 @@ Public NotInheritable Class LoaderCatalogService
                         Case "optifine"
                             version.Patch = GetString(item, "patch")
                             version.Type = GetString(item, "type")
+                            Dim fileName As String = GetString(item, "filename")
+                            If version.Type.ToLowerInvariant().Contains("preview") OrElse
+                               fileName.StartsWith("preview_", StringComparison.OrdinalIgnoreCase) Then
+                                Continue For
+                            End If
                             version.Version = If(String.IsNullOrWhiteSpace(version.Patch),
-                                                 IO.Path.GetFileNameWithoutExtension(GetString(item, "filename")),
+                                                 IO.Path.GetFileNameWithoutExtension(fileName),
                                                  version.Patch)
                             version.Stable = True
                     End Select

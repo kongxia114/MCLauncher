@@ -17,6 +17,8 @@ Public Class VersionInstallForm
     Private lblPath As Label
     Private lvLoaders As ListView
     Private cmbLoaderVersion As ComboBox
+    Private lblLoaderVersionLabel As Label
+    Private lblLoaderNote As Label
     Private lblStatus As Label
     Private progress As ProgressBar
     Private btnInstall As GlassButton
@@ -28,7 +30,7 @@ Public Class VersionInstallForm
     Private nameEdited As Boolean
 
     Public Sub New(mcVersion As String, versionJsonUrl As String)
-        MyBase.New("安装 Minecraft 版本", New Size(760, 520))
+        MyBase.New("安装 Minecraft 版本", New Size(760, 540))
         Me.mcVersion = mcVersion
         Me.versionJsonUrl = versionJsonUrl
         autoTargetName = mcVersion
@@ -64,13 +66,13 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.5F),
             .ForeColor = Color.FromArgb(54, 71, 86),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 88)
+            .Location = New Point(24, 94)
         }
         Controls.Add(nameLabel)
 
         txtName = New TextBox With {
             .Font = UiDraw.UIFont(9.0F),
-            .Location = New Point(96, 84),
+            .Location = New Point(96, 90),
             .Size = New Size(320, 25),
             .Text = autoTargetName
         }
@@ -83,7 +85,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.2F),
             .ForeColor = Color.FromArgb(80, 98, 113),
             .BackColor = Color.Transparent,
-            .Location = New Point(96, 113),
+            .Location = New Point(96, 119),
             .Size = New Size(640, 20),
             .AutoEllipsis = True
         }
@@ -95,7 +97,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.5F),
             .ForeColor = Color.FromArgb(54, 71, 86),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 141)
+            .Location = New Point(24, 148)
         }
         Controls.Add(loaderLabel)
 
@@ -106,8 +108,8 @@ Public Class VersionInstallForm
             .HideSelection = False,
             .HeaderStyle = ColumnHeaderStyle.Nonclickable,
             .Font = UiDraw.UIFont(8.8F),
-            .Location = New Point(24, 163),
-            .Size = New Size(712, 168),
+            .Location = New Point(24, 170),
+            .Size = New Size(712, 202),
             .BorderStyle = BorderStyle.FixedSingle,
             .BackColor = Color.FromArgb(250, 252, 253),
             .ForeColor = Color.FromArgb(44, 58, 70)
@@ -132,15 +134,16 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.5F),
             .ForeColor = Color.FromArgb(54, 71, 86),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 343)
+            .Location = New Point(24, 386)
         }
+        lblLoaderVersionLabel = versionLabel
         Controls.Add(versionLabel)
 
         cmbLoaderVersion = New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList,
             .FlatStyle = FlatStyle.Flat,
             .Font = UiDraw.UIFont(8.8F),
-            .Location = New Point(112, 339),
+            .Location = New Point(112, 382),
             .Size = New Size(260, 25),
             .Enabled = False
         }
@@ -148,13 +151,14 @@ Public Class VersionInstallForm
         Controls.Add(cmbLoaderVersion)
 
         Dim note As New Label With {
-            .Text = "Fabric / Quilt 自动补装 Fabric API · OptiFine 后续",
+            .Text = "Fabric / Quilt 自动补装 Fabric API · OptiFine 官方安装器",
             .AutoSize = True,
             .Font = UiDraw.UIFont(8.2F),
             .ForeColor = Color.FromArgb(84, 102, 117),
             .BackColor = Color.Transparent,
-            .Location = New Point(390, 344)
+            .Location = New Point(390, 387)
         }
+        lblLoaderNote = note
         Controls.Add(note)
 
         lblStatus = New Label With {
@@ -163,7 +167,7 @@ Public Class VersionInstallForm
             .Font = UiDraw.UIFont(8.3F),
             .ForeColor = Color.FromArgb(73, 92, 108),
             .BackColor = Color.Transparent,
-            .Location = New Point(24, 374),
+            .Location = New Point(24, 418),
             .Size = New Size(712, 36),
             .AutoEllipsis = True
         }
@@ -172,15 +176,15 @@ Public Class VersionInstallForm
         progress = New ProgressBar With {
             .Style = ProgressBarStyle.Marquee,
             .MarqueeAnimationSpeed = 25,
-            .Location = New Point(24, 415),
+            .Location = New Point(24, 458),
             .Size = New Size(712, 12),
             .Visible = False
         }
         Controls.Add(progress)
 
-        btnCancel = MakeButton("取消", 532, 446, 96)
+        btnCancel = MakeButton("取消", 532, 492, 96)
         AddHandler btnCancel.Click, Sub(sender, e) Close()
-        btnInstall = MakeButton("开始安装", 636, 446, 100)
+        btnInstall = MakeButton("开始安装", 636, 492, 100)
         btnInstall.FillColor = Color.FromArgb(255, 213, 234, 219)
         btnInstall.HoverFillColor = Color.FromArgb(255, 225, 242, 231)
         btnInstall.PressedFillColor = Color.FromArgb(255, 190, 219, 201)
@@ -223,28 +227,43 @@ Public Class VersionInstallForm
         Dim result = Await LoaderCatalogService.LoadAllAsync(mcVersion)
         If IsDisposed Then Return
         For Each catalog In result
-            catalogs(catalog.Key) = catalog
             Dim row = loaderRows(catalog.Key)
             If row Is Nothing Then Continue For
-            If Not String.IsNullOrWhiteSpace(catalog.ErrorMessage) Then
-                row.SubItems(1).Text = "-"
-                row.SubItems(2).Text = "-"
-                row.SubItems(3).Text = "获取失败：" & ShortError(catalog.ErrorMessage)
+            If Not String.IsNullOrWhiteSpace(catalog.ErrorMessage) OrElse catalog.Versions.Count = 0 Then
+                lvLoaders.Items.Remove(row)
+                loaderRows.Remove(catalog.Key)
+                Continue For
+            End If
+            catalogs(catalog.Key) = catalog
+            row.SubItems(1).Text = catalog.Versions.Count.ToString()
+            row.SubItems(2).Text = If(catalog.Latest Is Nothing, "-", catalog.Latest.Version)
+            If catalog.Key = "forge" OrElse catalog.Key = "fabric" OrElse catalog.Key = "quilt" OrElse catalog.Key = "optifine" Then
+                row.SubItems(3).Text = "可安装"
+            ElseIf catalog.Key = "neoforge" Then
+                row.SubItems(3).Text = If(mcVersion = "1.20.1", "1.20.1 暂不支持", "可安装")
             Else
-                row.SubItems(1).Text = catalog.Versions.Count.ToString()
-                row.SubItems(2).Text = If(catalog.Latest Is Nothing, "-", catalog.Latest.Version)
-                If catalog.Key = "forge" OrElse catalog.Key = "fabric" OrElse catalog.Key = "quilt" Then
-                    row.SubItems(3).Text = "可安装"
-                ElseIf catalog.Key = "neoforge" Then
-                    row.SubItems(3).Text = If(mcVersion = "1.20.1", "1.20.1 暂不支持", "可安装")
-                Else
-                    row.SubItems(3).Text = "后续接入"
-                End If
+                row.SubItems(3).Text = "后续接入"
             End If
         Next
         loadingCatalogs = False
+        ApplyCompactLayout()
         If lvLoaders.SelectedItems.Count = 0 Then SelectLoaderRow("")
         LoaderSelectionChanged(Nothing, EventArgs.Empty)
+    End Sub
+
+    Private Sub ApplyCompactLayout()
+        If lvLoaders Is Nothing OrElse lblLoaderVersionLabel Is Nothing Then Return
+        Dim visibleRows As Integer = Math.Max(1, lvLoaders.Items.Count)
+        lvLoaders.Height = Math.Min(202, 26 + visibleRows * 26 + 6)
+        Dim versionY As Integer = lvLoaders.Bottom + 14
+        lblLoaderVersionLabel.Top = versionY + 4
+        cmbLoaderVersion.Top = versionY
+        lblLoaderNote.Top = versionY + 5
+        lblStatus.Top = versionY + 32
+        progress.Top = versionY + 73
+        btnCancel.Top = versionY + 108
+        btnInstall.Top = versionY + 108
+        Height = btnInstall.Bottom + 18
     End Sub
 
     Private Shared Function ShortError(value As String) As String
@@ -311,6 +330,9 @@ Public Class VersionInstallForm
         ElseIf key = "fabric" OrElse key = "quilt" Then
             btnInstall.Enabled = True
             lblStatus.Text = "选择版本后开始安装；会自动下载匹配的 Fabric API。"
+        ElseIf key = "optifine" Then
+            btnInstall.Enabled = True
+            lblStatus.Text = "将调用 OptiFine 官方安装器；安装器会自动创建版本目录。"
         Else
             lblStatus.Text = catalog.Name & " 安装器尚未接入，当前版本可查看但暂不能安装。"
         End If
@@ -357,7 +379,7 @@ Public Class VersionInstallForm
         Dim name As String = If(txtName Is Nothing, "", txtName.Text.Trim())
         Dim key As String = If(lvLoaders Is Nothing OrElse lvLoaders.SelectedItems.Count = 0,
                                "", TryCast(lvLoaders.SelectedItems(0).Tag, String))
-        If key = "forge" OrElse key = "neoforge" Then
+        If key = "forge" OrElse key = "neoforge" OrElse key = "optifine" Then
             lblPath.Text = "安装目录：" & LauncherApi.MinecraftDirectory & "（安装器自动创建版本目录）"
         ElseIf name.Length = 0 Then
             lblPath.Text = "安装目录：请填写安装名称"
@@ -374,11 +396,7 @@ Public Class VersionInstallForm
             Return
         End If
         Dim key As String = TryCast(lvLoaders.SelectedItems(0).Tag, String)
-        If key = "optifine" Then
-            lblStatus.Text = "OptiFine 安装器尚未接入。"
-            Return
-        End If
-        Dim installerBased As Boolean = key = "forge" OrElse key = "neoforge"
+        Dim installerBased As Boolean = key = "forge" OrElse key = "neoforge" OrElse key = "optifine"
         If Not installerBased Then
             If String.IsNullOrWhiteSpace(name) Then
                 lblStatus.Text = "请填写安装名称。"
@@ -398,6 +416,24 @@ Public Class VersionInstallForm
             loaderVersion = cmbLoaderVersion.SelectedItem.ToString()
         End If
 
+        Dim optifineType As String = ""
+        Dim optifinePatch As String = ""
+        If key = "optifine" Then
+            Dim catalog As LoaderCatalogInfo = Nothing
+            If catalogs.TryGetValue(key, catalog) AndAlso catalog IsNot Nothing Then
+                Dim selected = catalog.Versions.FirstOrDefault(
+                    Function(item) String.Equals(item.Version, loaderVersion, StringComparison.OrdinalIgnoreCase))
+                If selected IsNot Nothing Then
+                    optifineType = selected.Type
+                    optifinePatch = selected.Patch
+                End If
+            End If
+            If String.IsNullOrWhiteSpace(optifineType) OrElse String.IsNullOrWhiteSpace(optifinePatch) Then
+                lblStatus.Text = "OptiFine 版本数据不完整，请重新加载。"
+                Return
+            End If
+        End If
+
         Dim versionFile As String = Path.Combine(LauncherApi.MinecraftDirectory, "versions", name, name & ".json")
         If Not installerBased AndAlso File.Exists(versionFile) Then
             If MessageBox.Show(Me, "该版本目录已存在，是否覆盖安装？" & vbCrLf & versionFile, "安装版本",
@@ -412,7 +448,8 @@ Public Class VersionInstallForm
                                                         If Not IsDisposed Then lblStatus.Text = text
                                                     End Sub)
             Dim result = Await VersionInstallService.InstallAsync(mcVersion, versionJsonUrl, key, loaderVersion,
-                                                                  name, reporter, CancellationToken.None)
+                                                                  name, reporter, CancellationToken.None,
+                                                                  optifineType, optifinePatch)
             If result.Success Then
                 MessageBox.Show(Me, result.Message, "安装完成", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 DialogResult = DialogResult.OK

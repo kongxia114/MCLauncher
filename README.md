@@ -30,9 +30,9 @@
 - [x] 启动时自动从 LittleSkin 角色档案加载皮肤（由 authlib-injector 完成）
 - [x] 账号令牌使用 Windows DPAPI 加密保存，不保存密码
 - [ ] Microsoft / Mojang 正版登录
-- [x] 版本安装页：原版 / Fabric / Quilt / Forge / NeoForge（BMCLAPI + 官方安装器）
+- [x] 版本安装页：原版 / Fabric / Quilt / Forge / NeoForge / OptiFine（BMCLAPI + 官方安装器）
 - [x] Fabric / Quilt 安装后自动从 Modrinth 选择匹配的 Fabric API 并下载到 mods
-- [ ] OptiFine 安装器、NeoForge 1.20.1 专用客户端安装器
+- [ ] NeoForge 1.20.1 专用客户端安装器
 - [ ] 资源文件完整性补全
 - [ ] 皮肤管理界面、多角色选择
 - [x] 离线登录 / 标准离线 UUID
@@ -78,9 +78,9 @@ dotnet build MCLauncher.vbproj -c Release
    - 1.17 – 1.20.4：Java 17
    - 1.20.5+：Java 21（26.x 使用 Java 25）
 5. Java 路径可直接选择“自动选择（启动时匹配版本）”，也可点“扫描”列出本机已安装 Java 后手动指定；当已选 Java 与版本要求不匹配时，启动器会自动改用兼容版本。
-6. 在下载页双击版本可打开安装页，选择原版、Fabric、Quilt、Forge 或 NeoForge 后安装；Forge/NeoForge 会调用官方安装器，首次安装需要较长时间。
+6. 在下载页双击版本可打开安装页，选择原版、Fabric、Quilt、Forge、NeoForge 或 OptiFine 后安装；Forge/NeoForge/OptiFine 会调用官方安装器，首次安装需要较长时间。
 
-当前版本已支持从在线列表安装部分版本和加载器；Fabric/Quilt 安装完成后会自动匹配并下载 Fabric API。启动时仍会自动下载缺失的依赖库、natives 和资源索引。OptiFine 安装器、NeoForge 1.20.1 的专用客户端安装器尚未接入。
+当前版本已支持从在线列表安装部分版本和加载器；Fabric/Quilt 安装完成后会自动匹配并下载 Fabric API。启动时仍会自动下载缺失的依赖库、natives 和资源索引。NeoForge 1.20.1 的专用客户端安装器尚未接入。
 
 LittleSkin 外置登录依赖 authlib-injector；已在本机 1.7.10 Forge 和 1.20.4 Fabric 环境验证启动链路。1.7.2 及更早版本尚未适配旧版虚拟资源目录，启动器会明确提示不支持，请使用其他启动器或等待后续适配。
 

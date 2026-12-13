@@ -1,6 +1,7 @@
 Imports System.Collections.Generic
 Imports System.Diagnostics
 Imports System.IO
+Imports System.IO.Compression
 Imports System.Linq
 Imports System.Net
 Imports System.Net.Http
@@ -29,7 +30,9 @@ Public NotInheritable Class VersionInstallService
                                               loaderKey As String, loaderVersion As String,
                                               targetId As String,
                                               progress As IProgress(Of String),
-                                              cancellationToken As CancellationToken) As Task(Of VersionInstallResult)
+                                              cancellationToken As CancellationToken,
+                                              Optional optifineType As String = "",
+                                              Optional optifinePatch As String = "") As Task(Of VersionInstallResult)
         Try
             If String.IsNullOrWhiteSpace(mcVersion) Then Throw New InvalidOperationException("Minecraft 版本为空。")
             If String.IsNullOrWhiteSpace(targetId) Then Throw New InvalidOperationException("安装名称不能为空。")
@@ -41,13 +44,22 @@ Public NotInheritable Class VersionInstallService
             If key.Length = 0 Then
                 Return Await InstallVanillaAsync(mcVersion, versionJsonUrl, targetId, progress, cancellationToken).ConfigureAwait(False)
             End If
-            If key <> "fabric" AndAlso key <> "quilt" AndAlso key <> "forge" AndAlso key <> "neoforge" Then
+            If key <> "fabric" AndAlso key <> "quilt" AndAlso key <> "forge" AndAlso key <> "neoforge" AndAlso key <> "optifine" Then
                 Return New VersionInstallResult With {
                     .Success = False,
                     .Message = "该加载器的官方安装器尚未接入当前版本。"
                 }
             End If
             If String.IsNullOrWhiteSpace(loaderVersion) Then Throw New InvalidOperationException("请选择加载器版本。")
+
+            If key = "optifine" Then
+                If String.IsNullOrWhiteSpace(optifineType) OrElse String.IsNullOrWhiteSpace(optifinePatch) Then
+                    Return New VersionInstallResult With {.Success = False, .Message = "OptiFine 版本数据缺少 type/patch。"}
+                End If
+                Return Await InstallWithInstallerAsync(mcVersion, versionJsonUrl, key, loaderVersion,
+                                                       progress, cancellationToken,
+                                                       optifineType, optifinePatch).ConfigureAwait(False)
+            End If
 
             If key = "forge" OrElse key = "neoforge" Then
                 If key = "neoforge" AndAlso (mcVersion = "1.20.1" OrElse loaderVersion.StartsWith("47.", StringComparison.Ordinal)) Then
@@ -196,26 +208,44 @@ Public NotInheritable Class VersionInstallService
     Private Shared Async Function InstallWithInstallerAsync(mcVersion As String, versionJsonUrl As String,
                                                             loaderKey As String, loaderVersion As String,
                                                             progress As IProgress(Of String),
-                                                            cancellationToken As CancellationToken) As Task(Of VersionInstallResult)
+                                                            cancellationToken As CancellationToken,
+                                                            Optional optifineType As String = "",
+                                                            Optional optifinePatch As String = "") As Task(Of VersionInstallResult)
         Dim root As String = LauncherApi.MinecraftDirectory
         progress?.Report("准备安装原版 " & mcVersion & "...")
         Await EnsureBaseVersionAsync(mcVersion, versionJsonUrl, progress, cancellationToken).ConfigureAwait(False)
-        EnsureLauncherProfiles(root)
+        Dim installRoot As String = root
+        Dim optifineHome As String = ""
+        If loaderKey = "optifine" Then
+            optifineHome = Await PrepareOptifineHomeAsync(mcVersion, progress, cancellationToken).ConfigureAwait(False)
+            installRoot = Path.Combine(optifineHome, ".minecraft")
+        End If
+        EnsureLauncherProfiles(installRoot)
 
         progress?.Report("查找可用的 Java...")
         Dim candidates = Await JavaRuntimeLocator.ScanAsync().ConfigureAwait(False)
         Dim javaPath As String = SelectInstallerJava(candidates, mcVersion)
+        Dim javaMajor As Integer = 8
+        If Not String.IsNullOrWhiteSpace(javaPath) Then
+            Try
+                Dim javaInfo = Await JavaRuntimeProbe.ProbeAsync(javaPath).ConfigureAwait(False)
+                javaMajor = javaInfo.MajorVersion
+            Catch
+            End Try
+        End If
+        Dim loaderLabel As String = If(loaderKey = "forge", "Forge",
+                                       If(loaderKey = "neoforge", "NeoForge",
+                                          If(loaderKey = "optifine", "OptiFine", loaderKey)))
         If String.IsNullOrWhiteSpace(javaPath) Then
-            Throw New InvalidOperationException("未找到可用的 Java，无法运行 " &
-                                                If(loaderKey = "forge", "Forge", "NeoForge") & " 安装器。")
+            Throw New InvalidOperationException("未找到可用的 Java，无法运行 " & loaderLabel & " 安装器。")
         End If
 
-        Dim installerAddress As String = InstallerUrl(mcVersion, loaderKey, loaderVersion)
+        Dim installerAddress As String = InstallerUrl(mcVersion, loaderKey, loaderVersion, optifineType, optifinePatch)
         Dim workDir As String = InstallerWorkDirectory(root)
         Dim installerTemp As String = Path.Combine(workDir, "temp")
         Directory.CreateDirectory(installerTemp)
         Dim installerJar As String = Path.Combine(workDir, loaderKey & "-" & loaderVersion & "-installer.jar")
-        progress?.Report("下载 " & If(loaderKey = "forge", "Forge", "NeoForge") & " 安装器...")
+        progress?.Report("下载 " & loaderLabel & " 安装器...")
         Await DownloadFileAsync(installerAddress, installerJar, cancellationToken).ConfigureAwait(False)
 
         progress?.Report("运行安装器，首次安装可能需要几分钟...")
@@ -223,7 +253,7 @@ Public NotInheritable Class VersionInstallService
         Dim exitCode As Integer = Await Task.Run(Function()
                                                      Dim psi As New ProcessStartInfo With {
                                                          .FileName = javaPath,
-                                                         .WorkingDirectory = workDir,
+                                                         .WorkingDirectory = If(loaderKey = "optifine", optifineHome, workDir),
                                                          .UseShellExecute = False,
                                                          .CreateNoWindow = True,
                                                          .RedirectStandardOutput = True,
@@ -234,13 +264,30 @@ Public NotInheritable Class VersionInstallService
                                                      psi.Environment("TEMP") = installerTemp
                                                      psi.Environment("TMP") = installerTemp
                                                      psi.ArgumentList.Add("-Djava.io.tmpdir=" & installerTemp)
-                                                     psi.ArgumentList.Add("-jar")
-                                                     psi.ArgumentList.Add(installerJar)
-                                                     psi.ArgumentList.Add("--installClient")
-                                                     psi.ArgumentList.Add(root)
-                                                     If loaderKey = "neoforge" Then
-                                                         psi.ArgumentList.Add("--mirror")
-                                                         psi.ArgumentList.Add("https://bmclapi2.bangbang93.com/maven/")
+                                                     If loaderKey = "optifine" Then
+                                                         psi.Environment("APPDATA") = optifineHome
+                                                         psi.ArgumentList.Add("-Duser.home=" & optifineHome)
+                                                         If javaMajor >= 9 Then
+                                                             psi.ArgumentList.Add("--add-exports")
+                                                             psi.ArgumentList.Add("cpw.mods.bootstraplauncher/cpw.mods.bootstraplauncher=ALL-UNNAMED")
+                                                         End If
+                                                         If HasClass(installerJar, "optifine.Installer") Then
+                                                             psi.ArgumentList.Add("-cp")
+                                                             psi.ArgumentList.Add(installerJar)
+                                                             psi.ArgumentList.Add("optifine.Installer")
+                                                         Else
+                                                             psi.ArgumentList.Add("-jar")
+                                                             psi.ArgumentList.Add(installerJar)
+                                                         End If
+                                                     Else
+                                                         psi.ArgumentList.Add("-jar")
+                                                         psi.ArgumentList.Add(installerJar)
+                                                         psi.ArgumentList.Add("--installClient")
+                                                         psi.ArgumentList.Add(root)
+                                                         If loaderKey = "neoforge" Then
+                                                             psi.ArgumentList.Add("--mirror")
+                                                             psi.ArgumentList.Add("https://bmclapi2.bangbang93.com/maven/")
+                                                         End If
                                                      End If
                                                      Using process As New Process With {.StartInfo = psi}
                                                          Dim lines As Integer = 0
@@ -288,9 +335,12 @@ Public NotInheritable Class VersionInstallService
             Throw New InvalidOperationException("安装器返回错误代码 " & exitCode & "。日志：" & installerJar & ".log")
         End If
 
-        Dim actualId As String = FindInstalledForgeVersion(root, mcVersion, loaderKey, startTime)
+        Dim actualId As String = FindInstalledForgeVersion(installRoot, mcVersion, loaderKey, startTime)
         If String.IsNullOrWhiteSpace(actualId) Then
             Throw New InvalidOperationException("安装器结束了，但没有找到新版本目录。")
+        End If
+        If loaderKey = "optifine" Then
+            CopyOptifineResult(installRoot, root, actualId)
         End If
         progress?.Report("安装完成：" & actualId)
         Return New VersionInstallResult With {
@@ -340,10 +390,19 @@ Public NotInheritable Class VersionInstallService
         Return candidates.OrderByDescending(Function(item) item.MajorVersion).First().Path
     End Function
 
-    Private Shared Function InstallerUrl(mcVersion As String, loaderKey As String, loaderVersion As String) As String
+    Private Shared Function InstallerUrl(mcVersion As String, loaderKey As String, loaderVersion As String,
+                                         Optional optifineType As String = "",
+                                         Optional optifinePatch As String = "") As String
         If loaderKey = "forge" Then
             Return Bmclapi & "/forge/download?mcversion=" & Uri.EscapeDataString(mcVersion) &
                    "&version=" & Uri.EscapeDataString(loaderVersion) & "&category=installer&format=jar"
+        End If
+        If loaderKey = "optifine" Then
+            If String.IsNullOrWhiteSpace(optifineType) OrElse String.IsNullOrWhiteSpace(optifinePatch) Then
+                Throw New InvalidOperationException("OptiFine 版本数据缺少 type/patch，无法拼出下载地址。")
+            End If
+            Return Bmclapi & "/optifine/" & Uri.EscapeDataString(mcVersion) & "/" &
+                   Uri.EscapeDataString(optifineType) & "/" & Uri.EscapeDataString(optifinePatch)
         End If
         Dim package As String = If(mcVersion = "1.20.1" OrElse loaderVersion.StartsWith("47.", StringComparison.Ordinal),
                                    "forge", "neoforge")
@@ -353,6 +412,77 @@ Public NotInheritable Class VersionInstallService
         End If
         Return "https://bmclapi2.bangbang93.com/maven/net/neoforged/" & package & "/" & artifact & "/" &
                package & "-" & artifact & "-installer.jar"
+    End Function
+
+    Private Shared Async Function PrepareOptifineHomeAsync(mcVersion As String,
+                                                           progress As IProgress(Of String),
+                                                           cancellationToken As CancellationToken) As Task(Of String)
+        Dim home As String = Path.Combine(LauncherApi.MinecraftDirectory, ".mclauncher", "optifine-home")
+        Dim game As String = Path.Combine(home, ".minecraft")
+        Dim targetBase As String = Path.Combine(game, "versions", mcVersion)
+        Directory.CreateDirectory(targetBase)
+        Dim realBase As String = Path.Combine(LauncherApi.MinecraftDirectory, "versions", mcVersion, mcVersion & ".json")
+        If Not File.Exists(realBase) Then Throw New InvalidOperationException("缺少原版版本信息，无法安装 OptiFine。")
+        File.Copy(realBase, Path.Combine(targetBase, mcVersion & ".json"), True)
+
+        Dim realJar As String = Path.Combine(LauncherApi.MinecraftDirectory, "versions", mcVersion, mcVersion & ".jar")
+        Dim targetJar As String = Path.Combine(targetBase, mcVersion & ".jar")
+        If File.Exists(realJar) Then
+            File.Copy(realJar, targetJar, True)
+        Else
+            Dim clientUrl As String = ""
+            Try
+                Using document = JsonDocument.Parse(File.ReadAllText(realBase))
+                    Dim downloads As JsonElement
+                    If document.RootElement.TryGetProperty("downloads", downloads) Then
+                        Dim client As JsonElement
+                        If downloads.TryGetProperty("client", client) Then
+                            Dim url As JsonElement
+                            If client.TryGetProperty("url", url) AndAlso url.ValueKind = JsonValueKind.String Then
+                                clientUrl = url.GetString()
+                            End If
+                        End If
+                    End If
+                End Using
+            Catch
+            End Try
+            If String.IsNullOrWhiteSpace(clientUrl) Then Throw New InvalidOperationException("找不到原版客户端 jar，无法安装 OptiFine。")
+            progress?.Report("准备 OptiFine 安装环境...")
+            Await DownloadFileAsync(clientUrl, targetJar, cancellationToken).ConfigureAwait(False)
+        End If
+        EnsureLauncherProfiles(game)
+        Return home
+    End Function
+
+    Private Shared Sub CopyOptifineResult(tempRoot As String, realRoot As String, versionId As String)
+        Dim sourceVersion As String = Path.Combine(tempRoot, "versions", versionId)
+        Dim targetVersion As String = Path.Combine(realRoot, "versions", versionId)
+        CopyDirectory(sourceVersion, targetVersion)
+        Dim sourceLibraries As String = Path.Combine(tempRoot, "libraries", "optifine")
+        If Directory.Exists(sourceLibraries) Then
+            CopyDirectory(sourceLibraries, Path.Combine(realRoot, "libraries", "optifine"))
+        End If
+    End Sub
+
+    Private Shared Sub CopyDirectory(source As String, target As String)
+        Directory.CreateDirectory(target)
+        For Each filePath In Directory.GetFiles(source)
+            File.Copy(filePath, Path.Combine(target, Path.GetFileName(filePath)), True)
+        Next
+        For Each subDirectory In Directory.GetDirectories(source)
+            CopyDirectory(subDirectory, Path.Combine(target, Path.GetFileName(subDirectory)))
+        Next
+    End Sub
+
+    Private Shared Function HasClass(jarPath As String, dottedName As String) As Boolean
+        Try
+            Using zip As ZipArchive = ZipFile.OpenRead(jarPath)
+                Dim wanted As String = dottedName.Replace("."c, "/"c) & ".class"
+                Return zip.Entries.Any(Function(entry) String.Equals(entry.FullName, wanted, StringComparison.Ordinal))
+            End Using
+        Catch
+            Return False
+        End Try
     End Function
 
     Private Shared Function FindInstalledForgeVersion(root As String, mcVersion As String, loaderKey As String,
@@ -414,7 +544,7 @@ Public NotInheritable Class VersionInstallService
             Catch
             End Try
         End If
-        Dim client As New HttpClient(handler) With {.Timeout = TimeSpan.FromMinutes(10)}
+        Dim client As New HttpClient(handler) With {.Timeout = TimeSpan.FromMinutes(30)}
         client.DefaultRequestHeaders.UserAgent.ParseAdd("MCLauncher/5.1.3 (https://github.com/kongxia114/MCLauncher)")
         Return client
     End Function
