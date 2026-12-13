@@ -5,8 +5,9 @@ Imports System.Linq
 Imports System.Threading.Tasks
 
 Public Class Form1
-    Private Const WindowWidth As Integer = 720
-    Private Const WindowHeight As Integer = 450
+    Private Const WindowWidth As Integer = 900
+    Private Const WindowHeight As Integer = 563
+    Private Const DesignScale As Single = 1.25F
 
     Private WithEvents btnLaunch As GlassButton
     Private WithEvents btnUpdate As GlassButton
@@ -39,10 +40,33 @@ Public Class Form1
         End Try
         LauncherApi.RestoreAccount()
         BuildUi()
+        ScaleMainControls()
         UpdateFooter()
         ApplyRoundedRegion()
         CenterOnWorkingScreen()
         AddHandler Me.Shown, AddressOf Form1_Shown
+    End Sub
+
+    Private Sub ScaleMainControls()
+        For Each control As Control In Me.Controls
+            ScaleControlTree(control)
+        Next
+    End Sub
+
+    Private Sub ScaleControlTree(control As Control)
+        If control Is Nothing Then Return
+        Dim oldFont As Font = control.Font
+        If oldFont IsNot Nothing Then
+            control.Font = New Font(oldFont.FontFamily, oldFont.Size * DesignScale,
+                                    oldFont.Style, oldFont.Unit, oldFont.GdiCharSet, oldFont.GdiVerticalFont)
+        End If
+        control.Location = New Point(CInt(Math.Round(control.Left * DesignScale)),
+                                     CInt(Math.Round(control.Top * DesignScale)))
+        control.Size = New Size(CInt(Math.Round(control.Width * DesignScale)),
+                                 CInt(Math.Round(control.Height * DesignScale)))
+        For Each child As Control In control.Controls
+            ScaleControlTree(child)
+        Next
     End Sub
 
     Private Sub CenterOnWorkingScreen()
