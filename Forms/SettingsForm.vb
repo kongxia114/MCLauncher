@@ -6,10 +6,9 @@ Public Class SettingsForm
     Inherits LauncherDialog
 
     Private txtName As TextBox
-    Private txtPassword As TextBox
     Private txtMemory As TextBox
     Private txtJava As TextBox
-    Private chkOnline As CheckBox
+    Private lblAccountStatus As Label
     Private chkDebug As CheckBox
     Private rbAutoMemory As RadioButton
     Private rbManualMemory As RadioButton
@@ -22,6 +21,7 @@ Public Class SettingsForm
 
     Public Sub New()
         MyBase.New("游戏设置", New Size(875, 350))
+        LauncherApi.RestoreAccount()
         BuildUi()
         LoadCurrentSettings()
     End Sub
@@ -41,10 +41,18 @@ Public Class SettingsForm
 
         AddLabel(grpLeft, "游戏名字", 15, 30)
         txtName = AddTextBox(grpLeft, "123", 80, 26, 120)
-        AddLabel(grpLeft, "密码", 215, 30)
-        txtPassword = AddTextBox(grpLeft, "", 248, 26, 84)
-        txtPassword.UseSystemPasswordChar = True
-        chkOnline = AddCheck(grpLeft, "正版登录", 340, 29)
+        AddLabel(grpLeft, "LittleSkin", 215, 30)
+        lblAccountStatus = New Label With {
+            .Text = "未登录",
+            .AutoSize = False,
+            .Font = UiDraw.UIFont(8.5F),
+            .ForeColor = Color.FromArgb(94, 111, 125),
+            .BackColor = Color.Transparent,
+            .Location = New Point(288, 30),
+            .Size = New Size(145, 22),
+            .AutoEllipsis = True
+        }
+        grpLeft.Controls.Add(lblAccountStatus)
 
         AddLabel(grpLeft, "最大内存", 15, 82)
         rbAutoMemory = AddRadio(grpLeft, "自动设置", 88, 79, True)
@@ -112,17 +120,14 @@ Public Class SettingsForm
         chkDebug = AddCheck(Me, "调试模式", 18, 307)
 
         Dim btnFindJava As GlassButton = AddButton(Me, "查找java", 112, 300, 88)
-        Dim btnOnlineTest As GlassButton = AddButton(Me, "正版登录测试", 208, 300, 112)
-        Dim btnDeleteAuth As GlassButton = AddButton(Me, "删除正版信息", 328, 300, 116)
+        Dim btnOnlineTest As GlassButton = AddButton(Me, "LittleSkin 登录", 208, 300, 120)
+        Dim btnDeleteAuth As GlassButton = AddButton(Me, "退出登录", 336, 300, 116)
         Dim btnDeleteGame As GlassButton = AddButton(Me, "删除选中游戏", 588, 300, 112)
         btnSave = AddButton(Me, "保存设置", 710, 300, 122, True)
 
         AddHandler btnFindJava.Click, AddressOf FindJava
-        AddHandler btnOnlineTest.Click, Sub(sender, e)
-                                            MessageBox.Show(Me, "正版登录测试接口已预留，后续接入微软账户登录。",
-                                                            "正版登录", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                                        End Sub
-        AddHandler btnDeleteAuth.Click, AddressOf DeleteAuthInfo
+        AddHandler btnOnlineTest.Click, AddressOf LoginLittleSkinAsync
+        AddHandler btnDeleteAuth.Click, AddressOf SignOutLittleSkin
         AddHandler btnDeleteGame.Click, AddressOf DeleteSelectedGame
         AddHandler btnSave.Click, AddressOf SaveCurrentSettings
     End Sub
@@ -200,10 +205,8 @@ Public Class SettingsForm
     Private Sub LoadCurrentSettings()
         Dim s As LauncherSettings = LauncherApi.LoadSettings()
         txtName.Text = s.GameName
-        txtPassword.Text = ""
         txtMemory.Text = s.MemoryMb.ToString()
         txtJava.Text = s.JavaPath
-        chkOnline.Checked = s.OnlineLogin
         chkDebug.Checked = s.DebugMode
         rbAutoMemory.Checked = s.AutoMemory
         rbManualMemory.Checked = Not s.AutoMemory
@@ -217,6 +220,7 @@ Public Class SettingsForm
             cmbGames.Items.Add(s.GameName)
             cmbGames.SelectedIndex = 0
         End If
+        UpdateAccountStatus()
     End Sub
 
     Private Sub BrowseJava(sender As Object, e As EventArgs)
@@ -240,11 +244,35 @@ Public Class SettingsForm
         End If
     End Sub
 
-    Private Sub DeleteAuthInfo(sender As Object, e As EventArgs)
-        txtPassword.Clear()
-        chkOnline.Checked = False
-        MessageBox.Show(Me, "已清除当前窗口中的正版登录信息。", "删除正版信息",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information)
+    Private Sub LoginLittleSkinAsync(sender As Object, e As EventArgs)
+        Using dialog As New LittleSkinLoginForm()
+            If dialog.ShowDialog(Me) = DialogResult.OK Then
+                UpdateAccountStatus()
+            End If
+        End Using
+    End Sub
+
+    Private Sub SignOutLittleSkin(sender As Object, e As EventArgs)
+        If LauncherApi.CurrentAccount Is Nothing Then
+            MessageBox.Show(Me, "当前没有登录 LittleSkin 账号。", "退出登录",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        If MessageBox.Show(Me, "退出后下次启动游戏需要重新登录。确定退出吗？", "退出登录",
+                           MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+        LauncherApi.SignOut()
+        UpdateAccountStatus()
+    End Sub
+
+    Private Sub UpdateAccountStatus()
+        Dim account = LauncherApi.CurrentAccount
+        If account Is Nothing Then
+            lblAccountStatus.Text = "未登录"
+            lblAccountStatus.ForeColor = Color.FromArgb(148, 81, 73)
+        Else
+            lblAccountStatus.Text = account.Name
+            lblAccountStatus.ForeColor = Color.FromArgb(35, 95, 68)
+        End If
     End Sub
 
     Private Sub DeleteSelectedGame(sender As Object, e As EventArgs)
@@ -275,7 +303,7 @@ Public Class SettingsForm
         Dim s As New LauncherSettings With {
             .GameName = txtName.Text.Trim(),
             .Password = "",
-            .OnlineLogin = chkOnline.Checked,
+            .OnlineLogin = LauncherApi.CurrentAccount IsNot Nothing,
             .AutoMemory = rbAutoMemory.Checked,
             .MemoryMb = memory,
             .RandomSkin = rbRandomSkin.Checked,

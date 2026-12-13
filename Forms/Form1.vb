@@ -2,10 +2,12 @@ Imports System.Diagnostics
 Imports System.Drawing.Drawing2D
 Imports System.IO
 Imports System.Linq
+Imports System.Threading.Tasks
 
 Public Class Form1
     Private Const WindowWidth As Integer = 720
     Private Const WindowHeight As Integer = 450
+    Private Const FooterText As String = "MineCraft Launcher 5.31 by 忘劫的旋律"
 
     Private WithEvents btnLaunch As GlassButton
     Private WithEvents btnUpdate As GlassButton
@@ -30,7 +32,9 @@ Public Class Form1
         Me.KeyPreview = True
 
         SetRandomBackground()
+        LauncherApi.RestoreAccount()
         BuildUi()
+        UpdateFooter()
         ApplyRoundedRegion()
     End Sub
 
@@ -129,7 +133,6 @@ Public Class Form1
         cmbVersion.Items.AddRange(LauncherApi.Backend.GetVersions().ToArray())
         If cmbVersion.Items.Count > 0 Then cmbVersion.SelectedIndex = 0
         panelMain.Controls.Add(cmbVersion)
-
         btnOpenDir = New Label With {
             .Text = "打开目录",
             .Font = UiDraw.UIFont(9.0F),
@@ -146,7 +149,7 @@ Public Class Form1
         AddHandler btnOpenDir.MouseLeave, Sub(sender, e) btnOpenDir.ForeColor = Color.FromArgb(30, 45, 57)
 
         lblFooter = New Label With {
-            .Text = "MineCraft Launcher 5.31 by 忘劫的旋律",
+            .Text = FooterText,
             .Font = UiDraw.UIFont(8.0F),
             .ForeColor = Color.FromArgb(245, 250, 253),
             .BackColor = Color.Transparent,
@@ -192,8 +195,65 @@ Public Class Form1
     End Sub
 
     Private Sub btnLaunch_Click(sender As Object, e As EventArgs) Handles btnLaunch.Click
-        If cmbVersion.SelectedItem Is Nothing Then Return
-        LauncherApi.Backend.Launch(cmbVersion.SelectedItem.ToString())
+        If cmbVersion.SelectedItem Is Nothing Then
+            MessageBox.Show(Me, "未找到已安装的 Minecraft 版本。请将版本放入 .minecraft\versions 后重试。",
+                            "启动游戏", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        LaunchSelectedVersionAsync(cmbVersion.SelectedItem.ToString())
+    End Sub
+
+    Private Async Sub LaunchSelectedVersionAsync(versionId As String)
+        Dim originalText As String = btnLaunch.Text
+        Try
+            btnLaunch.Enabled = False
+            btnLaunch.Text = "启动中..."
+            Cursor = Cursors.WaitCursor
+            If Not Await EnsureLittleSkinLoginAsync() Then Return
+
+            lblFooter.Text = "正在准备启动 " & versionId & "..."
+            Dim progress As New Progress(Of String)(Sub(message) lblFooter.Text = message)
+            Await LauncherApi.Backend.LaunchAsync(versionId, progress)
+            lblFooter.Text = "Minecraft " & versionId & " 已启动"
+        Catch ex As AuthenticationRequiredException
+            MessageBox.Show(Me, ex.Message, "启动游戏", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        Catch ex As Exception
+            MessageBox.Show(Me, ex.Message, "启动游戏", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        Finally
+            Cursor = Cursors.Default
+            If Not IsDisposed Then
+                btnLaunch.Enabled = True
+                btnLaunch.Text = originalText
+                UpdateFooter()
+            End If
+        End Try
+    End Sub
+
+    Private Async Function EnsureLittleSkinLoginAsync() As Task(Of Boolean)
+        If LauncherApi.CurrentAccount Is Nothing Then LauncherApi.RestoreAccount()
+        Dim account = LauncherApi.CurrentAccount
+        If account IsNot Nothing AndAlso account.IsValid Then
+            If Await LauncherApi.Auth.ValidateAsync(account) Then Return True
+            Try
+                Dim refreshed = Await LauncherApi.Auth.RefreshAsync(account)
+                LauncherApi.SetAccount(refreshed)
+                Return True
+            Catch
+                LauncherApi.SignOut()
+            End Try
+        End If
+
+        Using dialog As New LittleSkinLoginForm()
+            Dim result = dialog.ShowDialog(Me)
+            If result = DialogResult.OK Then UpdateFooter()
+            Return result = DialogResult.OK
+        End Using
+    End Function
+
+    Private Sub UpdateFooter()
+        If lblFooter Is Nothing Then Return
+        Dim account = LauncherApi.CurrentAccount
+        lblFooter.Text = If(account IsNot Nothing, FooterText & "  ·  LittleSkin: " & account.Name, FooterText)
     End Sub
 
     Private Sub btnUpdate_Click(sender As Object, e As EventArgs) Handles btnUpdate.Click
@@ -206,6 +266,7 @@ Public Class Form1
         Using dlg As New SettingsForm()
             dlg.ShowDialog(Me)
         End Using
+        UpdateFooter()
     End Sub
 
     Private Sub btnOpenDir_Click(sender As Object, e As EventArgs) Handles btnOpenDir.Click
