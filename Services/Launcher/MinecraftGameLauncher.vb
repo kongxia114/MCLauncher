@@ -205,11 +205,19 @@ Friend Class MinecraftGameLauncher
         Dim gate As New Object()
         AddHandler process.OutputDataReceived,
             Sub(sender, e)
-                If e.Data IsNot Nothing Then AppendGameLog(writer, gate, RedactLogLine(e.Data, account.AccessToken))
+                If e.Data IsNot Nothing Then
+                    Dim line As String = RedactLogLine(e.Data, account.AccessToken)
+                    AppendGameLog(writer, gate, line)
+                    GameLogBus.Publish(line)
+                End If
             End Sub
         AddHandler process.ErrorDataReceived,
             Sub(sender, e)
-                If e.Data IsNot Nothing Then AppendGameLog(writer, gate, RedactLogLine(e.Data, account.AccessToken))
+                If e.Data IsNot Nothing Then
+                    Dim line As String = RedactLogLine(e.Data, account.AccessToken)
+                    AppendGameLog(writer, gate, line)
+                    GameLogBus.Publish(line)
+                End If
             End Sub
         AddHandler process.Exited,
             Sub(sender, e)
@@ -220,12 +228,14 @@ Friend Class MinecraftGameLauncher
                     Catch
                     End Try
                 End SyncLock
+                GameLogBus.Publish("[启动器] 游戏已结束，退出码 " & process.ExitCode.ToString())
                 LauncherApi.UnregisterRunningProcess(process)
             End Sub
 
         Try
             process.Start()
             LauncherApi.RegisterRunningProcess(process)
+            GameLogBus.Publish("[启动器] 游戏进程已启动，PID " & process.Id.ToString())
             process.BeginOutputReadLine()
             process.BeginErrorReadLine()
         Catch

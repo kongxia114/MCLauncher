@@ -17,6 +17,7 @@ Public Class Form1
     Private panelMain As GlassPanel
     Private lblFooter As LinkLabel
     Private _updateCheckStarted As Boolean
+    Private _gameLogForm As GameLogForm
 
     Private dragging As Boolean
     Private dragOffset As Point
@@ -212,32 +213,49 @@ Public Class Form1
 
     Private Async Sub LaunchSelectedVersionAsync(versionId As String)
         Dim originalText As String = btnLaunch.Text
-        Dim launched As Boolean = False
+        Dim settings As LauncherSettings = LauncherApi.LoadSettings()
         Try
             btnLaunch.Enabled = False
             btnLaunch.Text = "启动中..."
             Cursor = Cursors.WaitCursor
-            If LauncherApi.LoadSettings().UseAccountLogin Then
+            If settings.UseAccountLogin Then
                 If Not Await EnsureLittleSkinLoginAsync() Then Return
             End If
+            If settings.ShowGameLogOnLaunch Then ShowGameLogWindow()
 
-            SetFooterText("正在准备启动 " & versionId & "...")
-            Dim progress As New Progress(Of String)(Sub(message) SetFooterText(message))
+            Dim progress As New Progress(Of String)(Sub(message) GameLogBus.Publish("[启动器] " & message))
             Await LauncherApi.Backend.LaunchAsync(versionId, progress)
-            SetFooterText("Minecraft " & versionId & " 已启动")
-            launched = True
         Catch ex As AuthenticationRequiredException
+            GameLogBus.Publish("[启动器] 启动失败：" & ex.Message)
             MessageBox.Show(Me, ex.Message, "启动游戏", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         Catch ex As Exception
+            GameLogBus.Publish("[启动器] 启动失败：" & ex.Message)
             MessageBox.Show(Me, ex.Message, "启动游戏", MessageBoxButtons.OK, MessageBoxIcon.Error)
         Finally
             Cursor = Cursors.Default
             If Not IsDisposed Then
                 btnLaunch.Enabled = True
                 btnLaunch.Text = originalText
-                If Not launched Then UpdateFooter()
+                UpdateFooter()
             End If
         End Try
+    End Sub
+
+    Private Sub ShowGameLogWindow()
+        If _gameLogForm Is Nothing OrElse _gameLogForm.IsDisposed Then
+            GameLogBus.Clear()
+            _gameLogForm = New GameLogForm()
+            AddHandler _gameLogForm.FormClosed, Sub(sender, e) _gameLogForm = Nothing
+            _gameLogForm.Show(Me)
+            Return
+        End If
+
+        _gameLogForm.ClearLog()
+        If _gameLogForm.Visible Then
+            _gameLogForm.BringToFront()
+        Else
+            _gameLogForm.Show(Me)
+        End If
     End Sub
 
     Private Async Function EnsureLittleSkinLoginAsync() As Task(Of Boolean)

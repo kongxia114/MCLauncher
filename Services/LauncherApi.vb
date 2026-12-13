@@ -16,6 +16,7 @@ Public Class LauncherSettings
     Public Property RandomSkin As Boolean = True
     Public Property JavaPath As String = ""
     Public Property SaveToVersion As Boolean
+    Public Property ShowGameLogOnLaunch As Boolean
     Public Property DebugMode As Boolean
 End Class
 
@@ -145,5 +146,16 @@ Public NotInheritable Class LauncherApi
             RunningProcesses.Remove(process)
         End SyncLock
         process.Dispose()
+    End Sub
+
+    Public Shared Sub StopRunningGame()
+        SyncLock RunningProcessGate
+            For Each item In RunningProcesses.ToArray()
+                Try
+                    If Not item.HasExited Then item.Kill(True)
+                Catch
+                End Try
+            Next
+        End SyncLock
     End Sub
 End Class

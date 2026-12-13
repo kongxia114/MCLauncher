@@ -14,6 +14,7 @@ Public Class SettingsForm
     Private lblAccountStatus As Label
     Private chkUseAccount As CheckBox
     Private chkDebug As CheckBox
+    Private chkShowGameLog As CheckBox
     Private rbAutoMemory As RadioButton
     Private rbManualMemory As RadioButton
     Private rbRandomSkin As RadioButton
@@ -96,6 +97,7 @@ Public Class SettingsForm
         grpLeft.Controls.Add(cmbJava)
         btnScanJava = AddButton(grpLeft, "扫描", 355, 178, 68)
         AddHandler btnScanJava.Click, AddressOf ScanJavaClicked
+        chkShowGameLog = AddCheck(grpLeft, "启动游戏时显示日志窗口", 15, 214)
         AddHandler Shown, Async Sub(sender, e)
                               Await ScanJavaAsync(SelectedJavaPath())
                           End Sub
@@ -243,6 +245,7 @@ Public Class SettingsForm
         txtMemory.Text = s.MemoryMb.ToString()
         InitializeJavaSelection(s.JavaPath)
         chkDebug.Checked = s.DebugMode
+        chkShowGameLog.Checked = s.ShowGameLogOnLaunch
         chkUseAccount.Checked = s.UseAccountLogin
         rbAutoMemory.Checked = s.AutoMemory
         rbManualMemory.Checked = Not s.AutoMemory
@@ -502,6 +505,7 @@ Public Class SettingsForm
             .RandomSkin = rbRandomSkin.Checked,
             .JavaPath = SelectedJavaPath(),
             .SaveToVersion = rbSaveVersion.Checked,
+            .ShowGameLogOnLaunch = chkShowGameLog.Checked,
             .DebugMode = chkDebug.Checked
         }
         If LauncherApi.SaveSettings(s) Then
