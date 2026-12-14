@@ -20,9 +20,7 @@ Friend Module UiDraw
     End Function
 
     Public Function UIFont(size As Single, Optional style As FontStyle = FontStyle.Regular) As Font
-        ' 固定像素字号：应用保持 SystemAware，窗口和字体都不随系统 DPI 放大，
-        ' 避免不同缩放比例下控件尺寸不变但文字变大造成裁切。
-        Return New Font("Microsoft YaHei UI", size * 96.0F / 72.0F, style, GraphicsUnit.Pixel)
+        Return New Font("Microsoft YaHei UI", size, style, GraphicsUnit.Point)
     End Function
 End Module
 
@@ -166,7 +164,6 @@ Public MustInherit Class LauncherDialog
                  ControlStyles.UserPaint Or ControlStyles.ResizeRedraw, True)
         UpdateStyles()
         DoubleBuffered = True
-        AutoScaleMode = AutoScaleMode.None
         FormBorderStyle = FormBorderStyle.None
         StartPosition = FormStartPosition.CenterParent
         ShowInTaskbar = False

@@ -29,7 +29,6 @@ Public Class Form1
         Me.FormBorderStyle = FormBorderStyle.None
         Me.StartPosition = FormStartPosition.Manual
         Me.AutoScaleMode = AutoScaleMode.None
-        Me.Font = UiDraw.UIFont(9.0F)
         Me.BackColor = Color.FromArgb(34, 104, 160)
         Me.DoubleBuffered = True
         Me.KeyPreview = True

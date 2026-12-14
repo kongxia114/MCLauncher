@@ -26,14 +26,6 @@ Namespace My
 
     Partial Friend Class MyApplication
 
-        ''' <summary>
-        ''' 保持 SystemAware 避免 Windows 对整窗做位图放大；字体由 UiDraw 固定为像素字号，
-        ''' 因此窗口、控件和文字都不随系统 DPI 放大，避免高 DPI 下文字裁切。
-        ''' </summary>
-        Private Sub MyApplication_ApplyApplicationDefaults(sender As Object, e As ApplyApplicationDefaultsEventArgs) Handles Me.ApplyApplicationDefaults
-            e.HighDpiMode = HighDpiMode.SystemAware
-        End Sub
-
         Private Sub MyApplication_UnhandledException(sender As Object, e As UnhandledExceptionEventArgs) Handles Me.UnhandledException
             Dim logPath As String = Path.Combine(AppContext.BaseDirectory, "launcher-crash.log")
             Try

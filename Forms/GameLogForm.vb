@@ -115,7 +115,7 @@ Public Class GameLogForm
             .ColumnHeadersVisible = False,
             .MultiSelect = False,
             .SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-            .Font = New Font("Consolas", 9.5F * 96.0F / 72.0F, FontStyle.Regular, GraphicsUnit.Pixel),
+            .Font = New Font("Consolas", 9.5F, FontStyle.Regular),
             .GridColor = Color.FromArgb(216, 222, 228),
             .CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
             .ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None,
