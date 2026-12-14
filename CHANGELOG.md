@@ -9,7 +9,7 @@
 - 自动更新增加站点 JSON 备用源：同时查询 GitHub Release 与 `www.redstonestudio.top/api/program.php`，取较新版本；备用源 API Key 在构建时通过 GitHub Secret `PHP_API_KEY` 注入
 - 新增 `MCL_FORCE_UPDATE_CHECK=1` 环境变量，用于非官方测试构建强制触发更新检查
 - 新增 `MCL_UPDATE_SOURCE=php` / `github` 环境变量，用于只测试站点备用源或 GitHub 源
-- 发布工作流在创建 Release 后调用站点 `/sync.php`，让备用源立即同步（复用 `PHP_API_KEY`，保留 300 秒节流）
+- 发布工作流在创建 Release 后调用站点 `/sync.php`，让备用源立即同步（使用独立 `SYNC_API_KEY`，300 秒节流）
 
 ## [5.2.5]
 

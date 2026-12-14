@@ -176,14 +176,14 @@ jobs:
       - name: Trigger site JSON sync
         shell: pwsh
         env:
-          PHP_API_KEY: ${{ secrets.PHP_API_KEY }}
+          SYNC_API_KEY: ${{ secrets.SYNC_API_KEY }}
         run: |
-          if ([string]::IsNullOrWhiteSpace("$env:PHP_API_KEY".Trim())) {
-            Write-Host "::warning title=PHP_API_KEY::PHP_API_KEY secret is not configured; skip site JSON sync."
+          if ([string]::IsNullOrWhiteSpace("$env:SYNC_API_KEY".Trim())) {
+            Write-Host "::warning title=SYNC_API_KEY::SYNC_API_KEY secret is not configured; skip site JSON sync."
             exit 0
           }
           $headers = @{
-            'X-API-Key' = "$env:PHP_API_KEY".Trim()
+            'X-Sync-Key' = "$env:SYNC_API_KEY".Trim()
             'Accept' = 'application/json'
           }
           try {

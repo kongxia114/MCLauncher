@@ -67,7 +67,7 @@ dotnet build MCLauncher.vbproj -c Release
 
 站点 JSON 的 API Key 不会写进仓库。GitHub Actions 构建时从仓库 Secret **`PHP_API_KEY`** 读取并生成 `Services/GeneratedSecrets.vb`，发布包会包含该 Key。站点开启 API Key 校验后，必须配置这个 Secret；未配置时构建仍会成功，但会输出 warning，备用源将无法认证。API Key 位于客户端包内，只能用于挡普通爬虫，不是强安全凭据。
 
-发布工作流在创建/更新 GitHub Release 后还会调用站点的 `POST /sync.php`（复用 `PHP_API_KEY`，300 秒节流），让备用源立即刷新版本数据；同步失败只输出 warning，不影响 Release 本身。
+发布工作流在创建/更新 GitHub Release 后还会调用站点的 `POST /sync.php`（使用独立同步 Secret `SYNC_API_KEY`，300 秒节流），让备用源立即刷新版本数据；同步失败只输出 warning，不影响 Release 本身。`SYNC_API_KEY` 的值与站点后台「发布同步密钥」一致，不要与 `PHP_API_KEY` 混用。
 
 非官方构建默认不检查更新；测试构建可以设置环境变量：
 
