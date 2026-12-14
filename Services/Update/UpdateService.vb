@@ -17,6 +17,10 @@ Public Class UpdateInfo
     Public Property AssetUrl As String = ""
     Public Property AssetSize As Long
     Public Property ReleaseNotes As String = ""
+    ''' <summary>更新信息来源：github / php。</summary>
+    Public Property Source As String = "github"
+    ''' <summary>GitHub 不可用，版本信息来自站点备用源时不再自动下载。</summary>
+    Public Property FromFallback As Boolean
 End Class
 
 Public Class UpdateDownloadProgress
@@ -66,56 +70,60 @@ Public NotInheritable Class UpdateService
 
     ''' <summary>检查失败（断网、限流、无 Release）时返回 Nothing，由调用方静默跳过。</summary>
     Public Shared Async Function CheckForUpdateAsync() As Task(Of UpdateInfo)
-        ' 同时检查 GitHub 与站点 JSON，取版本更高的有效结果。
-        ' GitHub 不可用或限流时由站点备用源兜底；站点数据较旧时不会覆盖 GitHub 的新版本。
+        ' 优先 GitHub Release；GitHub 请求失败、超时、限流或无可用 Release 时
+        ' 才使用站点 JSON 备用源。GitHub 正常但没有新版本时不再查询站点。
         ' 测试时可用 MCL_UPDATE_SOURCE=php / github 只测试其中一个来源。
         Dim requestedSource As String = If(Environment.GetEnvironmentVariable("MCL_UPDATE_SOURCE"), "").Trim()
         Dim useGitHub As Boolean = Not String.Equals(requestedSource, "php", StringComparison.OrdinalIgnoreCase)
-        Dim usePhp As Boolean = Not String.Equals(requestedSource, "github", StringComparison.OrdinalIgnoreCase)
-        Dim githubTask As Task(Of UpdateInfo)
+        Dim allowPhpFallback As Boolean = Not String.Equals(requestedSource, "github", StringComparison.OrdinalIgnoreCase)
+        Dim currentVersion As Version = NormalizeVersion(BuildInfo.CurrentVersion)
+
         If useGitHub Then
-            githubTask = FetchGitHubUpdateAsync()
-        Else
-            githubTask = Task.FromResult(Of UpdateInfo)(Nothing)
-        End If
-        Dim phpTask As Task(Of UpdateInfo)
-        If usePhp Then
-            phpTask = FetchPhpUpdateAsync()
-        Else
-            phpTask = Task.FromResult(Of UpdateInfo)(Nothing)
-        End If
-        Dim githubUpdate As UpdateInfo = Await githubTask
-        Dim phpUpdate As UpdateInfo = Await phpTask
-
-        Dim selected As UpdateInfo
-        If githubUpdate Is Nothing Then
-            selected = phpUpdate
-        ElseIf phpUpdate Is Nothing OrElse githubUpdate.Version >= phpUpdate.Version Then
-            selected = githubUpdate
-        Else
-            selected = phpUpdate
+            Dim githubResult As GitHubFetchResult = Await FetchGitHubUpdateAsync()
+            If githubResult.Succeeded Then
+                If githubResult.Update IsNot Nothing AndAlso githubResult.Update.Version > currentVersion Then
+                    githubResult.Update.Source = "github"
+                    githubResult.Update.FromFallback = False
+                    Return githubResult.Update
+                End If
+                ' GitHub 正常返回但没有新版本：不再检查站点。
+                Return Nothing
+            End If
         End If
 
-        If selected Is Nothing Then Return Nothing
-        If selected.Version <= NormalizeVersion(BuildInfo.CurrentVersion) Then Return Nothing
-        Return selected
+        If allowPhpFallback Then
+            Dim phpUpdate As UpdateInfo = Await FetchPhpUpdateAsync()
+            If phpUpdate IsNot Nothing AndAlso phpUpdate.Version > currentVersion Then
+                phpUpdate.Source = "php"
+                phpUpdate.FromFallback = True
+                Return phpUpdate
+            End If
+        End If
+        Return Nothing
     End Function
 
-    Private Shared Async Function FetchGitHubUpdateAsync() As Task(Of UpdateInfo)
+    Private Class GitHubFetchResult
+        Public Property Succeeded As Boolean
+        Public Property Update As UpdateInfo
+    End Class
+
+    Private Shared Async Function FetchGitHubUpdateAsync() As Task(Of GitHubFetchResult)
         Try
             Using cancellation As New CancellationTokenSource(TimeSpan.FromSeconds(10))
                 Using request As New HttpRequestMessage(HttpMethod.Get, BuildInfo.LatestReleaseApiUrl)
                     request.Headers.Accept.ParseAdd("application/vnd.github+json")
                     Using response As HttpResponseMessage = Await ApiClient.SendAsync(
                         request, HttpCompletionOption.ResponseContentRead, cancellation.Token)
-                        If Not response.IsSuccessStatusCode Then Return Nothing
+                        If Not response.IsSuccessStatusCode Then Return New GitHubFetchResult With {.Succeeded = False}
                         Dim json As String = Await response.Content.ReadAsStringAsync(cancellation.Token)
-                        Return ParseLatestRelease(json)
+                        Dim parsed As UpdateInfo = ParseLatestRelease(json)
+                        If parsed Is Nothing Then Return New GitHubFetchResult With {.Succeeded = False}
+                        Return New GitHubFetchResult With {.Succeeded = True, .Update = parsed}
                     End Using
                 End Using
             End Using
         Catch
-            Return Nothing
+            Return New GitHubFetchResult With {.Succeeded = False}
         End Try
     End Function
 
@@ -182,7 +190,8 @@ Public NotInheritable Class UpdateService
                 .AssetName = selectedName,
                 .AssetUrl = assetUrl,
                 .AssetSize = size,
-                .ReleaseNotes = notes
+                .ReleaseNotes = notes,
+                .Source = "github"
             }
         End Using
     End Function
@@ -236,7 +245,8 @@ Public NotInheritable Class UpdateService
                 .AssetName = assetName,
                 .AssetUrl = assetUrl,
                 .AssetSize = assetSize,
-                .ReleaseNotes = GetString(latestElement, "notes")
+                .ReleaseNotes = GetString(latestElement, "notes"),
+                .Source = "php"
             }
         End Using
     End Function

@@ -3,6 +3,16 @@
 本文件记录 MCLauncher 的主要更新。发布新版本时，请添加对应的 `## [版本号] - YYYY-MM-DD` 章节；发布工作流会优先读取该章节作为 Release 说明，找不到时回退到 `Unreleased`。
 
 
+## [Unreleased]
+
+### Changed
+
+- 自动更新改为优先检查 GitHub Release；GitHub 不可用时才改用站点 JSON 备用源，GitHub 正常但无新版本时不再查询站点
+
+### Added
+
+- 站点备用源发现更新时弹出「我知道了 / 打开GitHub」提示窗口，不自动下载
+
 ## [5.2.7]
 
 ### Added

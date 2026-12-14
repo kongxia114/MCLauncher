@@ -380,6 +380,13 @@ Public Class Form1
             Dim update As UpdateInfo = Await UpdateService.CheckForUpdateAsync()
             If update Is Nothing OrElse IsDisposed Then Return
 
+            If update.FromFallback Then
+                Using dlg As New UpdateSourceUnavailableForm(update)
+                    dlg.ShowDialog(Me)
+                End Using
+                Return
+            End If
+
             Dim versionText As String = If(String.IsNullOrWhiteSpace(update.TagName),
                                            "v" & update.Version.ToString(3), update.TagName)
             Dim message As String =
