@@ -74,6 +74,16 @@ $env:MCL_FORCE_UPDATE_CHECK="1"
 .\MCLauncher.exe
 ```
 
+如果只想测试站点备用源或只想测试 GitHub：
+
+```powershell
+$env:MCL_UPDATE_SOURCE="php"
+# 或
+$env:MCL_UPDATE_SOURCE="github"
+```
+
+`MCL_UPDATE_SOURCE=php` 会跳过 GitHub；如果 API Key 没注入或填错，就不会出现更新提示。
+
 更新安装使用隐藏的 PowerShell + robocopy 静默执行，不会弹出 CMD 窗口；会替换**当前正在运行的 exe 文件**并保留用户重命名后的文件名，然后启动同一个路径。
 
 运行生成的 exe 需要安装 [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。

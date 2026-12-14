@@ -68,8 +68,22 @@ Public NotInheritable Class UpdateService
     Public Shared Async Function CheckForUpdateAsync() As Task(Of UpdateInfo)
         ' 同时检查 GitHub 与站点 JSON，取版本更高的有效结果。
         ' GitHub 不可用或限流时由站点备用源兜底；站点数据较旧时不会覆盖 GitHub 的新版本。
-        Dim githubTask As Task(Of UpdateInfo) = FetchGitHubUpdateAsync()
-        Dim phpTask As Task(Of UpdateInfo) = FetchPhpUpdateAsync()
+        ' 测试时可用 MCL_UPDATE_SOURCE=php / github 只测试其中一个来源。
+        Dim requestedSource As String = If(Environment.GetEnvironmentVariable("MCL_UPDATE_SOURCE"), "").Trim()
+        Dim useGitHub As Boolean = Not String.Equals(requestedSource, "php", StringComparison.OrdinalIgnoreCase)
+        Dim usePhp As Boolean = Not String.Equals(requestedSource, "github", StringComparison.OrdinalIgnoreCase)
+        Dim githubTask As Task(Of UpdateInfo)
+        If useGitHub Then
+            githubTask = FetchGitHubUpdateAsync()
+        Else
+            githubTask = Task.FromResult(Of UpdateInfo)(Nothing)
+        End If
+        Dim phpTask As Task(Of UpdateInfo)
+        If usePhp Then
+            phpTask = FetchPhpUpdateAsync()
+        Else
+            phpTask = Task.FromResult(Of UpdateInfo)(Nothing)
+        End If
         Dim githubUpdate As UpdateInfo = Await githubTask
         Dim phpUpdate As UpdateInfo = Await phpTask
 
