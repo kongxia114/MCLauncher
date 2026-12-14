@@ -160,7 +160,9 @@ Public MustInherit Class LauncherDialog
     Private _dragOffset As Point
 
     Protected Sub New(title As String, formSize As Size)
-        SetStyle(ControlStyles.OptimizedDoubleBuffer Or ControlStyles.AllPaintingInWmPaint, True)
+        SetStyle(ControlStyles.OptimizedDoubleBuffer Or ControlStyles.AllPaintingInWmPaint Or
+                 ControlStyles.UserPaint Or ControlStyles.ResizeRedraw, True)
+        UpdateStyles()
         DoubleBuffered = True
         FormBorderStyle = FormBorderStyle.None
         StartPosition = FormStartPosition.CenterParent
@@ -244,6 +246,15 @@ Public MustInherit Class LauncherDialog
             CloseButton.Location = New Point(ClientSize.Width - 32, 2)
         End If
     End Sub
+
+    ''' <summary>整窗合成绘制，避免透明分组框和自绘按钮在首次显示时出现局部白屏。</summary>
+    Protected Overrides ReadOnly Property CreateParams As CreateParams
+        Get
+            Dim cp As CreateParams = MyBase.CreateParams
+            cp.ExStyle = cp.ExStyle Or &H2000000 ' WS_EX_COMPOSITED
+            Return cp
+        End Get
+    End Property
 
     Protected Overrides Sub OnPaintBackground(e As PaintEventArgs)
         Dim r As New Rectangle(0, 0, Width, Height)
