@@ -2,6 +2,15 @@
 
 本文件记录 MCLauncher 的主要更新。发布新版本时，请添加对应的 `## [版本号] - YYYY-MM-DD` 章节；发布工作流会优先读取该章节作为 Release 说明，找不到时回退到 `Unreleased`。
 
+## [Unreleased]
+
+### Added
+
+- 自动更新增加站点 JSON 备用源：同时查询 GitHub Release 与 `www.redstonestudio.top/api/program.php`，取较新版本；备用源 API Key 在构建时通过 GitHub Secret `PHP_API_KEY` 注入
+- 新增 `MCL_FORCE_UPDATE_CHECK=1` 环境变量，用于非官方测试构建强制触发更新检查
+- 新增 `MCL_UPDATE_SOURCE=php` / `github` 环境变量，用于只测试站点备用源或 GitHub 源
+- 发布工作流在创建 Release 后调用站点 `/sync.php`，让备用源立即同步（使用独立 `SYNC_API_KEY`，300 秒节流）
+
 ## [5.2.5]
 
 ### Changed

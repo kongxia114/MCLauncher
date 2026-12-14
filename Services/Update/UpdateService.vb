@@ -66,6 +66,42 @@ Public NotInheritable Class UpdateService
 
     ''' <summary>检查失败（断网、限流、无 Release）时返回 Nothing，由调用方静默跳过。</summary>
     Public Shared Async Function CheckForUpdateAsync() As Task(Of UpdateInfo)
+        ' 同时检查 GitHub 与站点 JSON，取版本更高的有效结果。
+        ' GitHub 不可用或限流时由站点备用源兜底；站点数据较旧时不会覆盖 GitHub 的新版本。
+        ' 测试时可用 MCL_UPDATE_SOURCE=php / github 只测试其中一个来源。
+        Dim requestedSource As String = If(Environment.GetEnvironmentVariable("MCL_UPDATE_SOURCE"), "").Trim()
+        Dim useGitHub As Boolean = Not String.Equals(requestedSource, "php", StringComparison.OrdinalIgnoreCase)
+        Dim usePhp As Boolean = Not String.Equals(requestedSource, "github", StringComparison.OrdinalIgnoreCase)
+        Dim githubTask As Task(Of UpdateInfo)
+        If useGitHub Then
+            githubTask = FetchGitHubUpdateAsync()
+        Else
+            githubTask = Task.FromResult(Of UpdateInfo)(Nothing)
+        End If
+        Dim phpTask As Task(Of UpdateInfo)
+        If usePhp Then
+            phpTask = FetchPhpUpdateAsync()
+        Else
+            phpTask = Task.FromResult(Of UpdateInfo)(Nothing)
+        End If
+        Dim githubUpdate As UpdateInfo = Await githubTask
+        Dim phpUpdate As UpdateInfo = Await phpTask
+
+        Dim selected As UpdateInfo
+        If githubUpdate Is Nothing Then
+            selected = phpUpdate
+        ElseIf phpUpdate Is Nothing OrElse githubUpdate.Version >= phpUpdate.Version Then
+            selected = githubUpdate
+        Else
+            selected = phpUpdate
+        End If
+
+        If selected Is Nothing Then Return Nothing
+        If selected.Version <= NormalizeVersion(BuildInfo.CurrentVersion) Then Return Nothing
+        Return selected
+    End Function
+
+    Private Shared Async Function FetchGitHubUpdateAsync() As Task(Of UpdateInfo)
         Try
             Using cancellation As New CancellationTokenSource(TimeSpan.FromSeconds(10))
                 Using request As New HttpRequestMessage(HttpMethod.Get, BuildInfo.LatestReleaseApiUrl)
@@ -83,13 +119,33 @@ Public NotInheritable Class UpdateService
         End Try
     End Function
 
+    Private Shared Async Function FetchPhpUpdateAsync() As Task(Of UpdateInfo)
+        Try
+            Using cancellation As New CancellationTokenSource(TimeSpan.FromSeconds(10))
+                Using request As New HttpRequestMessage(HttpMethod.Get, BuildInfo.PhpUpdateApiUrl)
+                    request.Headers.Accept.ParseAdd("application/json")
+                    If Not String.IsNullOrWhiteSpace(BuildSecrets.PhpApiKey) Then
+                        request.Headers.TryAddWithoutValidation("X-API-Key", BuildSecrets.PhpApiKey)
+                    End If
+                    Using response As HttpResponseMessage = Await ApiClient.SendAsync(
+                        request, HttpCompletionOption.ResponseContentRead, cancellation.Token)
+                        If Not response.IsSuccessStatusCode Then Return Nothing
+                        Dim json As String = Await response.Content.ReadAsStringAsync(cancellation.Token)
+                        Return ParsePhpUpdate(json)
+                    End Using
+                End Using
+            End Using
+        Catch
+            Return Nothing
+        End Try
+    End Function
+
     Private Shared Function ParseLatestRelease(json As String) As UpdateInfo
         Using document As JsonDocument = JsonDocument.Parse(json)
             Dim root As JsonElement = document.RootElement
             Dim tagName As String = GetString(root, "tag_name")
             Dim latestVersion As Version = ParseVersion(tagName)
             If latestVersion Is Nothing Then Return Nothing
-            If latestVersion <= NormalizeVersion(BuildInfo.CurrentVersion) Then Return Nothing
 
             Dim releaseUrl As String = GetString(root, "html_url")
             Dim notes As String = GetString(root, "body")
@@ -127,6 +183,60 @@ Public NotInheritable Class UpdateService
                 .AssetUrl = assetUrl,
                 .AssetSize = size,
                 .ReleaseNotes = notes
+            }
+        End Using
+    End Function
+
+    Private Shared Function ParsePhpUpdate(json As String) As UpdateInfo
+        Using document As JsonDocument = JsonDocument.Parse(json)
+            Dim root As JsonElement = document.RootElement
+            If Not GetBool(root, "ok") Then Return Nothing
+
+            Dim latestElement As JsonElement
+            If Not root.TryGetProperty("latest", latestElement) OrElse latestElement.ValueKind <> JsonValueKind.Object Then Return Nothing
+
+            Dim tagName As String = GetString(latestElement, "version")
+            Dim latestVersion As Version = ParseVersion(tagName)
+            If latestVersion Is Nothing Then Return Nothing
+
+            Dim assetName As String = ""
+            Dim assetUrl As String = ""
+            Dim assetSize As Long = 0
+            Dim platformsElement As JsonElement
+            If latestElement.TryGetProperty("platforms", platformsElement) AndAlso platformsElement.ValueKind = JsonValueKind.Array Then
+                For Each platform In platformsElement.EnumerateArray()
+                    If GetString(platform, "platform") <> "windows-x64" Then Continue For
+                    If Not GetBool(platform, "available") Then Continue For
+                    Dim assetElement As JsonElement
+                    If Not platform.TryGetProperty("asset", assetElement) OrElse assetElement.ValueKind <> JsonValueKind.Object Then Continue For
+                    assetName = GetString(assetElement, "file_name")
+                    assetUrl = GetString(assetElement, "url")
+                    Dim sizeElement As JsonElement
+                    If assetElement.TryGetProperty("size", sizeElement) Then
+                        Long.TryParse(sizeElement.ToString(), assetSize)
+                    End If
+                    Exit For
+                Next
+            End If
+
+            If String.IsNullOrWhiteSpace(assetUrl) Then Return Nothing
+            If String.IsNullOrWhiteSpace(assetName) Then
+                Try
+                    assetName = Path.GetFileName(New Uri(assetUrl).AbsolutePath)
+                Catch
+                End Try
+            End If
+            If String.IsNullOrWhiteSpace(assetName) Then assetName = "MCLauncher-update.zip"
+
+            Dim releaseUrl As String = BuildInfo.RepositoryUrl & "/releases/tag/" & Uri.EscapeDataString(tagName)
+            Return New UpdateInfo With {
+                .Version = latestVersion,
+                .TagName = tagName,
+                .ReleaseUrl = releaseUrl,
+                .AssetName = assetName,
+                .AssetUrl = assetUrl,
+                .AssetSize = assetSize,
+                .ReleaseNotes = GetString(latestElement, "notes")
             }
         End Using
     End Function
@@ -315,6 +425,11 @@ Public NotInheritable Class UpdateService
             Return value.GetString()
         End If
         Return ""
+    End Function
+
+    Private Shared Function GetBool(element As JsonElement, propertyName As String) As Boolean
+        Dim value As JsonElement
+        Return element.TryGetProperty(propertyName, value) AndAlso value.ValueKind = JsonValueKind.True
     End Function
 
     Private Shared Function PsQuote(value As String) As String

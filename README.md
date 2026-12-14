@@ -19,7 +19,7 @@
 - [x] 背景、图标嵌入 EXE，发布包不再依赖外部 `Images` 目录
 - [x] LittleSkin 账号登录开关；未勾选时使用标准离线 UUID 启动
 - [x] 主页版本号与 GitHub 仓库链接
-- [x] GitHub Release 自动更新（非强制，可跳过；下载失败可切换公共代理站）
+- [x] GitHub Release + 站点 JSON 备用源自动更新（取较新版本；非强制，可跳过；下载失败可切换公共代理站）
 - [x] 启动原版、Forge、Fabric 等已安装版本
 - [x] 版本隔离（可在设置中开启，使用 `versions/<版本名>` 作为独立游戏目录）
 - [x] 自动识别版本隔离（默认开启；版本专属数据或加载器自动隔离）
@@ -63,7 +63,28 @@ dotnet build MCLauncher.vbproj -c Release
 
 主页显示的版本号来自 `MCLauncher.vbproj` 的 `<Version>`，构建时自动带入；发布标签需与之一致（例如 `5.1.1` 对应标签 `v5.1.1`）。GitHub Actions 发布时会用标签或手动输入的版本覆盖程序版本号，并传入 `OfficialBuild=true`；**本地构建不传该参数，主页显示 `DEBUG`，且不会自动检查更新**。
 
-自动更新使用 GitHub Release：启动时检查最新 Release，只有发现更高版本才询问；断网或 API 不可达时静默跳过。更新包下载失败时可以改用公共 GitHub 代理站重试，不会强制更新。
+自动更新同时查询 GitHub Release 和站点 JSON（`https://www.redstonestudio.top/api/program.php?slug=mclauncher`），取版本更高的有效结果；断网、限流或 API 不可达时静默跳过。GitHub 不可用时由站点备用源兜底；站点数据较旧时不会覆盖 GitHub 的新版本。更新包下载失败时可以改用公共 GitHub 代理站重试，不会强制更新。
+
+站点 JSON 的 API Key 不会写进仓库。GitHub Actions 构建时从仓库 Secret **`PHP_API_KEY`** 读取并生成 `Services/GeneratedSecrets.vb`，发布包会包含该 Key。站点开启 API Key 校验后，必须配置这个 Secret；未配置时构建仍会成功，但会输出 warning，备用源将无法认证。API Key 位于客户端包内，只能用于挡普通爬虫，不是强安全凭据。
+
+发布工作流在创建/更新 GitHub Release 后还会调用站点的 `POST /sync.php`（使用独立同步 Secret `SYNC_API_KEY`，300 秒节流），让备用源立即刷新版本数据；同步失败只输出 warning，不影响 Release 本身。`SYNC_API_KEY` 的值与站点后台「发布同步密钥」一致，不要与 `PHP_API_KEY` 混用。
+
+非官方构建默认不检查更新；测试构建可以设置环境变量：
+
+```powershell
+$env:MCL_FORCE_UPDATE_CHECK="1"
+.\MCLauncher.exe
+```
+
+如果只想测试站点备用源或只想测试 GitHub：
+
+```powershell
+$env:MCL_UPDATE_SOURCE="php"
+# 或
+$env:MCL_UPDATE_SOURCE="github"
+```
+
+`MCL_UPDATE_SOURCE=php` 会跳过 GitHub；如果 API Key 没注入或填错，就不会出现更新提示。
 
 更新安装使用隐藏的 PowerShell + robocopy 静默执行，不会弹出 CMD 窗口；会替换**当前正在运行的 exe 文件**并保留用户重命名后的文件名，然后启动同一个路径。
 
@@ -114,7 +135,7 @@ My Project/     VB 项目生成文件
 - `Services/Launcher/VersionInstallService.vb`：原版、Fabric、Quilt、Forge、NeoForge 安装
 - `Services/Launcher/LaunchArguments.vb`：命令参数和占位符
 - `Services/Launcher/MinecraftGameLauncher.vb`：启动入口与进程管理
-- `Services/Update/UpdateService.vb`：GitHub Release 检查、下载和退出后替换
+- `Services/Update/UpdateService.vb`：GitHub / 站点 JSON 更新检查、下载和退出后替换
 - `Services/Auth/OfflineProfile.vb`：标准离线 UUID 与离线玩家档案
 - `Services/EmbeddedAssets.vb`：内嵌背景资源加载
 - `Services/Auth/LittleSkinAuth.vb`：Yggdrasil 登录、刷新、皮肤档案

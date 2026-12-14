@@ -361,3 +361,5 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# 构建时由 GitHub Actions 生成的 PHP API Key（不要提交）
+Services/GeneratedSecrets.vb

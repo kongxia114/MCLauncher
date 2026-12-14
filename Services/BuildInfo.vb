@@ -6,6 +6,7 @@ Public NotInheritable Class BuildInfo
     Public Const GitHubRepository As String = "MCLauncher"
     Public Const RepositoryUrl As String = "https://github.com/" & GitHubOwner & "/" & GitHubRepository
     Public Const LatestReleaseApiUrl As String = "https://api.github.com/repos/" & GitHubOwner & "/" & GitHubRepository & "/releases/latest"
+    Public Const PhpUpdateApiUrl As String = "https://www.redstonestudio.top/api/program.php?slug=mclauncher"
 
     Private Sub New()
     End Sub
