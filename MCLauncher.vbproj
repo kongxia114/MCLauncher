@@ -36,6 +36,13 @@
     </Compile>
   </ItemGroup>
 
+  <ItemGroup Condition="'$(PhpApiKeyInjected)' == 'true'">
+    <Compile Remove="Services\BuildSecrets.vb" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PhpApiKeyInjected)' != 'true'">
+    <Compile Remove="Services\GeneratedSecrets.vb" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Update="My Project\Application.myapp">
       <Generator>MyApplicationCodeGenerator</Generator>

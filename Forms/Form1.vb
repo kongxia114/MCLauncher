@@ -372,7 +372,10 @@ Public Class Form1
     End Sub
 
     Private Async Function CheckForUpdatesOnStartupAsync() As Task
-        If Not BuildInfo.IsOfficialBuild Then Return
+        Dim forceCheck As Boolean = String.Equals(
+            System.Environment.GetEnvironmentVariable("MCL_FORCE_UPDATE_CHECK"), "1",
+            StringComparison.OrdinalIgnoreCase)
+        If Not BuildInfo.IsOfficialBuild AndAlso Not forceCheck Then Return
         Try
             Dim update As UpdateInfo = Await UpdateService.CheckForUpdateAsync()
             If update Is Nothing OrElse IsDisposed Then Return
