@@ -172,3 +172,31 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw '创建 Release 失败' }
           }
           "发布完成：$tag"
+
+      - name: Trigger site JSON sync
+        shell: pwsh
+        env:
+          PHP_API_KEY: ${{ secrets.PHP_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace("$env:PHP_API_KEY".Trim())) {
+            Write-Host "::warning title=PHP_API_KEY::PHP_API_KEY secret is not configured; skip site JSON sync."
+            exit 0
+          }
+          $headers = @{
+            'X-API-Key' = "$env:PHP_API_KEY".Trim()
+            'Accept' = 'application/json'
+          }
+          try {
+            $response = Invoke-RestMethod -Method Post `
+              -Uri 'https://www.redstonestudio.top/sync.php' `
+              -Headers $headers `
+              -ContentType 'application/json' `
+              -Body '{}' `
+              -TimeoutSec 30
+            Write-Host ("Site JSON sync: " + ($response | ConvertTo-Json -Compress -Depth 5))
+            if (-not $response.ok) {
+              Write-Host "::warning title=SiteSync::Site JSON sync returned ok=false; check the site's GitHub sync error."
+            }
+          } catch {
+            Write-Host ("::warning title=SiteSync::Site JSON sync failed: " + $_.Exception.Message)
+          }
