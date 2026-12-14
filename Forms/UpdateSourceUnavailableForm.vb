@@ -1,5 +1,6 @@
 Imports System.Diagnostics
 Imports System.Drawing
+Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
 
 ''' <summary>GitHub 更新源不可用、仅站点备用源返回版本信息时的提示窗口。</summary>
@@ -11,7 +12,22 @@ Public Class UpdateSourceUnavailableForm
     Public Sub New(update As UpdateInfo)
         MyBase.New("暂时无法访问下载源", New Size(500, 250))
         _update = update
+        TitleLabel.ForeColor = Color.FromArgb(245, 250, 253)
+        CloseButton.ForeColor = Color.FromArgb(232, 242, 249)
         BuildUi()
+    End Sub
+
+    Protected Overrides Sub OnPaintBackground(e As PaintEventArgs)
+        Dim bounds As New Rectangle(0, 0, Width, Height)
+        Using brush As New LinearGradientBrush(bounds, Color.FromArgb(39, 92, 129), Color.FromArgb(24, 65, 98), LinearGradientMode.Vertical)
+            e.Graphics.FillRectangle(brush, bounds)
+        End Using
+        Using header As New SolidBrush(Color.FromArgb(170, 18, 47, 72))
+            e.Graphics.FillRectangle(header, 0, 0, Width, 31)
+        End Using
+        Using pen As New Pen(Color.FromArgb(120, 190, 220), 1.0F)
+            e.Graphics.DrawLine(pen, 0, 30, Width, 30)
+        End Using
     End Sub
 
     Private Sub BuildUi()
@@ -36,7 +52,7 @@ Public Class UpdateSourceUnavailableForm
             .Text = message,
             .AutoSize = False,
             .Font = UiDraw.UIFont(9.0F),
-            .ForeColor = Color.FromArgb(42, 59, 74),
+            .ForeColor = Color.FromArgb(235, 244, 251),
             .BackColor = Color.Transparent,
             .Location = New Point(70, 42),
             .Size = New Size(406, 148),
@@ -47,13 +63,13 @@ Public Class UpdateSourceUnavailableForm
         Dim btnOpenGitHub As New GlassButton With {
             .Text = "打开GitHub",
             .Font = UiDraw.UIFont(9.0F),
-            .ForeColor = Color.FromArgb(34, 50, 64),
+            .ForeColor = Color.FromArgb(226, 240, 249),
             .Location = New Point(256, 198),
             .Size = New Size(112, 32),
-            .FillColor = Color.FromArgb(255, 238, 246, 251),
-            .HoverFillColor = Color.FromArgb(255, 249, 252, 254),
-            .PressedFillColor = Color.FromArgb(255, 215, 228, 237),
-            .BorderColor = Color.FromArgb(255, 145, 165, 181),
+            .FillColor = Color.FromArgb(190, 30, 65, 93),
+            .HoverFillColor = Color.FromArgb(220, 44, 85, 116),
+            .PressedFillColor = Color.FromArgb(230, 21, 55, 81),
+            .BorderColor = Color.FromArgb(180, 118, 166, 197),
             .CornerRadius = 4
         }
         Controls.Add(btnOpenGitHub)
@@ -62,13 +78,13 @@ Public Class UpdateSourceUnavailableForm
         Dim btnDismiss As New GlassButton With {
             .Text = "我知道了",
             .Font = UiDraw.UIFont(9.0F),
-            .ForeColor = Color.FromArgb(34, 50, 64),
+            .ForeColor = Color.FromArgb(226, 240, 249),
             .Location = New Point(378, 198),
             .Size = New Size(96, 32),
-            .FillColor = Color.FromArgb(255, 247, 250, 252),
-            .HoverFillColor = Color.FromArgb(255, 252, 254, 255),
-            .PressedFillColor = Color.FromArgb(255, 218, 230, 238),
-            .BorderColor = Color.FromArgb(255, 145, 165, 181),
+            .FillColor = Color.FromArgb(190, 30, 65, 93),
+            .HoverFillColor = Color.FromArgb(220, 44, 85, 116),
+            .PressedFillColor = Color.FromArgb(230, 21, 55, 81),
+            .BorderColor = Color.FromArgb(180, 118, 166, 197),
             .CornerRadius = 4
         }
         Controls.Add(btnDismiss)

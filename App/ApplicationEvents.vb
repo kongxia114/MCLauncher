@@ -26,6 +26,14 @@ Namespace My
 
     Partial Friend Class MyApplication
 
+        ''' <summary>
+        ''' 界面使用固定像素布局，关闭 DPI 感知让 Windows 整体缩放窗口，
+        ''' 避免高 DPI 屏幕上字体变大而控件尺寸不变造成裁切。
+        ''' </summary>
+        Private Sub MyApplication_ApplyApplicationDefaults(sender As Object, e As ApplyApplicationDefaultsEventArgs) Handles Me.ApplyApplicationDefaults
+            e.HighDpiMode = HighDpiMode.DpiUnaware
+        End Sub
+
         Private Sub MyApplication_UnhandledException(sender As Object, e As UnhandledExceptionEventArgs) Handles Me.UnhandledException
             Dim logPath As String = Path.Combine(AppContext.BaseDirectory, "launcher-crash.log")
             Try
