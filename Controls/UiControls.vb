@@ -173,7 +173,6 @@ Public MustInherit Class LauncherDialog
         Text = title
         Font = UiDraw.UIFont(9.0F)
         BackColor = Color.FromArgb(230, 239, 246)
-        Opacity = 0.95
         Me.ClientSize = formSize
 
         TitleLabel = New Label With {
