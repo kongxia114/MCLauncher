@@ -94,7 +94,7 @@ $env:MCL_UPDATE_SOURCE="github"
 
 1. 将已有 Minecraft 版本放入 `%APPDATA%\.minecraft\versions\<版本名>\`，并确保 `assets` 已存在。
 2. 启动 `MCLauncher.exe`，选择版本并点击启动；如需使用其他整合包目录，可在设置中修改“游戏目录位置”。
-3. 首次启动游戏时会要求登录 LittleSkin。登录成功后令牌会加密保存，后续启动会自动校验/刷新；在设置中取消“使用 LittleSkin 账号登录”即可切换到离线登录（标准 `OfflinePlayer` MD5 UUID）。
+3. 首次启动游戏时会要求登录 LittleSkin。登录成功后令牌会加密保存，后续启动会自动校验/刷新；在设置中取消“使用 LittleSkin 账号登录”即可切换到离线登录（标准 `OfflinePlayer` MD5 UUID）。使用 LittleSkin 账号时，游戏名字会自动显示为当前角色名，不需要也不允许手动修改；authlib-injector 会在账号启动时自动准备并加载角色皮肤。
 4. Java 需要与游戏版本匹配：
    - 1.7.10 / 1.8.9 / 1.12.2：Java 8
    - 1.17 – 1.20.4：Java 17

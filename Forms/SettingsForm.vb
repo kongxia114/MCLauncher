@@ -439,7 +439,9 @@ Public Class SettingsForm
     End Sub
 
     Private Sub UpdateAccountStatus()
-        If chkUseAccount IsNot Nothing AndAlso Not chkUseAccount.Checked Then
+        Dim useAccountLogin As Boolean = chkUseAccount IsNot Nothing AndAlso chkUseAccount.Checked
+        If txtName IsNot Nothing Then txtName.ReadOnly = useAccountLogin
+        If Not useAccountLogin Then
             lblAccountStatus.Text = "离线登录（标准 UUID）"
             lblAccountStatus.ForeColor = Color.FromArgb(44, 92, 125)
             Return
@@ -451,6 +453,7 @@ Public Class SettingsForm
         Else
             lblAccountStatus.Text = account.Name
             lblAccountStatus.ForeColor = Color.FromArgb(35, 95, 68)
+            If txtName IsNot Nothing Then txtName.Text = account.Name
         End If
     End Sub
 
@@ -465,7 +468,17 @@ Public Class SettingsForm
     End Sub
 
     Private Sub SaveCurrentSettings(sender As Object, e As EventArgs)
-        If String.IsNullOrWhiteSpace(txtName.Text) Then
+        Dim useAccountLogin As Boolean = chkUseAccount.Checked
+        Dim account As LittleSkinAccount = Nothing
+        If useAccountLogin Then
+            account = LauncherApi.CurrentAccount
+            If account Is Nothing OrElse Not account.IsValid Then
+                MessageBox.Show(Me, "已勾选使用 LittleSkin 账号登录，请先登录 LittleSkin 账号，或取消勾选后再保存。",
+                                "保存设置", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+        End If
+        If Not useAccountLogin AndAlso String.IsNullOrWhiteSpace(txtName.Text) Then
             MessageBox.Show(Me, "游戏名字不能为空。", "保存设置", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             txtName.Focus()
             Return
@@ -511,10 +524,10 @@ Public Class SettingsForm
         End If
 
         Dim s As New LauncherSettings With {
-            .GameName = txtName.Text.Trim(),
+            .GameName = If(useAccountLogin, account.Name, txtName.Text.Trim()),
             .MinecraftRoot = rootPath,
             .OnlineLogin = LauncherApi.CurrentAccount IsNot Nothing,
-            .UseAccountLogin = chkUseAccount.Checked,
+            .UseAccountLogin = useAccountLogin,
             .AutoMemory = rbAutoMemory.Checked,
             .MemoryMb = memory,
             .RandomSkin = rbRandomSkin.Checked,
