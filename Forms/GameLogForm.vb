@@ -220,7 +220,7 @@ Public Class GameLogForm
             Return
         End If
 
-        If line.StartsWith("</log4j:", StringComparison.OrdinalIgnoreCase) Then Return
+        If line.IndexOf("</log4j:", StringComparison.OrdinalIgnoreCase) >= 0 Then Return
         If _pendingLevel.Length > 0 Then
             AddEntry(New LogEntry With {
                 .Text = ComposeLog4jLine(line),
@@ -229,7 +229,8 @@ Public Class GameLogForm
             ResetPendingXml()
             Return
         End If
-        If line.StartsWith("<", StringComparison.Ordinal) AndAlso
+        Dim trimmedStart As String = line.TrimStart()
+        If trimmedStart.StartsWith("<", StringComparison.Ordinal) AndAlso
            line.IndexOf("log4j", StringComparison.OrdinalIgnoreCase) >= 0 Then
             Return
         End If
