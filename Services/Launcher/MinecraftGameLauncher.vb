@@ -4,6 +4,7 @@ Imports System.IO
 Imports System.Linq
 Imports System.Net.Http
 Imports System.Text
+Imports System.Text.RegularExpressions
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 
@@ -102,7 +103,11 @@ Friend Class MinecraftGameLauncher
         End If
         Dim classPath As String = String.Join(Path.PathSeparator.ToString(), classPathItems)
 
-        Dim memoryMb As Integer = EffectiveMemoryMb(settings, javaInfo.Bitness)
+        Dim memoryMb As Integer = EffectiveMemoryMb(settings, version, gameDirectory, javaInfo.Bitness)
+        If settings.AutoMemory Then
+            Dim modCount As Integer = CountModJars(gameDirectory)
+            progress.Report("自动分配内存：" & memoryMb & " MB（检测到 " & modCount & " 个模组）")
+        End If
         Dim command As LaunchCommand = LaunchArguments.Build(version, account, memoryMb, gameDirectory,
                                                              assets.AssetsDirectory, assets.AssetIndexId,
                                                              classPath, libraries.NativesDirectory,
@@ -145,16 +150,58 @@ Friend Class MinecraftGameLauncher
         Return inheritedJar
     End Function
 
-    Private Shared Function EffectiveMemoryMb(settings As LauncherSettings, javaBitness As Integer) As Integer
+    Private Shared Function EffectiveMemoryMb(settings As LauncherSettings, version As ResolvedVersion,
+                                               gameDirectory As String, javaBitness As Integer) As Integer
         Dim maximum As Integer = If(javaBitness = 32, 1200, 65536)
         If Not settings.AutoMemory Then Return Math.Min(maximum, Math.Max(512, settings.MemoryMb))
         Try
             Dim totalMb As Long = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes \ (1024L * 1024L)
-            Dim automatic As Integer = CInt(Math.Min(8192L, Math.Max(1024L, totalMb \ 4L)))
-            Return Math.Min(maximum, Math.Max(512, automatic))
+            Dim physicalCap As Integer = CInt(Math.Min(8192L, Math.Max(2048L, totalMb \ 2L)))
+            If javaBitness = 32 Then physicalCap = Math.Min(physicalCap, maximum)
+
+            Dim baseMemory As Integer = VersionBaseMemoryMb(version)
+            Dim modCount As Integer = CountModJars(gameDirectory)
+            Dim modMemory As Integer = Math.Min(4096, Math.Max(0, modCount) * 32)
+            Dim automatic As Integer = Math.Min(8192, baseMemory + modMemory)
+            Return Math.Min(maximum, Math.Max(1024, Math.Min(physicalCap, automatic)))
         Catch
             Return Math.Min(maximum, Math.Max(512, settings.MemoryMb))
         End Try
+    End Function
+
+    Private Shared Function VersionBaseMemoryMb(version As ResolvedVersion) As Integer
+        Dim minecraftVersion As System.Version = Nothing
+        If version IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(version.Id) Then
+            Dim match = Regex.Match(version.Id, "(?<!\d)(1\.\d{1,2}(?:\.\d{1,2})?)(?!\d)")
+            If match.Success Then System.Version.TryParse(match.Groups(1).Value, minecraftVersion)
+        End If
+        If minecraftVersion IsNot Nothing Then
+            If minecraftVersion >= New System.Version(1, 20, 5) Then Return 4096
+            If minecraftVersion >= New System.Version(1, 17, 0) Then Return 3072
+            If minecraftVersion >= New System.Version(1, 13, 0) Then Return 2560
+            Return 2048
+        End If
+        If version IsNot Nothing AndAlso version.JavaMajorDeclared Then
+            If version.JavaMajorVersion >= 21 Then Return 4096
+            If version.JavaMajorVersion >= 17 Then Return 3072
+            If version.JavaMajorVersion >= 13 Then Return 2560
+        End If
+        Return 2048
+    End Function
+
+    Private Shared Function CountModJars(gameDirectory As String) As Integer
+        If String.IsNullOrWhiteSpace(gameDirectory) Then Return 0
+        Dim count As Integer = 0
+        Try
+            For Each folderName In {"mods", "coremods"}
+                Dim folder As String = Path.Combine(gameDirectory, folderName)
+                If Directory.Exists(folder) Then
+                    count += Directory.EnumerateFiles(folder, "*.jar", SearchOption.TopDirectoryOnly).Count()
+                End If
+            Next
+        Catch
+        End Try
+        Return count
     End Function
 
     Private Shared Sub TrimOptionalArguments(command As LaunchCommand)

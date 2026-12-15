@@ -25,7 +25,7 @@
 - [x] 自动识别版本隔离（默认开启；版本专属数据或加载器自动隔离）
 - [x] 依赖库自动补全、SHA-1 校验
 - [x] LWJGL 原生库按版本解压，生成独立的 `natives` 目录
-- [x] Java 路径下拉扫描、启动时按版本自动选择与内存分配
+- [x] Java 路径下拉扫描、启动时按版本自动选择与内存分配（自动内存按版本范围、模组数量和系统内存估算）
 - [x] LittleSkin Yggdrasil 登录（email/账号 + 密码，兼容多角色自动绑定首个角色）
 - [x] authlib-injector 自动下载、SHA-256 校验和镜像回退
 - [x] 启动时自动从 LittleSkin 角色档案加载皮肤（由 authlib-injector 完成）
@@ -103,6 +103,8 @@ $env:MCL_UPDATE_SOURCE="github"
 6. 在下载页双击版本可打开安装页，选择原版、Fabric、Quilt、Forge、NeoForge 或 OptiFine 后安装；Forge/NeoForge/OptiFine 会调用官方安装器，首次安装需要较长时间。
 
 当前版本已支持从在线列表安装部分版本和加载器；Fabric/Quilt 安装完成后会自动匹配并下载 Fabric API。启动时仍会自动下载缺失的依赖库、natives 和资源索引。NeoForge 1.20.1 的专用客户端安装器尚未接入。
+
+自动内存分配会按 Minecraft 版本基线和游戏目录下 `mods` / `coremods` 中的 `.jar` 数量估算，并按系统可用内存封顶；手动模式仍然优先使用设置中填写的固定值。
 
 LittleSkin 外置登录依赖 authlib-injector；已在本机 1.7.10 Forge 和 1.20.4 Fabric 环境验证启动链路。1.7.2 及更早版本尚未适配旧版虚拟资源目录，启动器会明确提示不支持，请使用其他启动器或等待后续适配。
 
