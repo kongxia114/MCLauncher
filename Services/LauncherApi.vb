@@ -13,7 +13,6 @@ Public Class LauncherSettings
     Public Property UseAccountLogin As Boolean
     Public Property AutoMemory As Boolean = True
     Public Property MemoryMb As Integer = 1024
-    Public Property RandomSkin As Boolean = True
     Public Property JavaPath As String = ""
     Public Property SaveToVersion As Boolean
     Public Property AutoVersionIsolation As Boolean = True

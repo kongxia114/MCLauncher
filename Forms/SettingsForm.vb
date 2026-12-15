@@ -17,8 +17,6 @@ Public Class SettingsForm
     Private chkShowGameLog As CheckBox
     Private rbAutoMemory As RadioButton
     Private rbManualMemory As RadioButton
-    Private rbRandomSkin As RadioButton
-    Private rbDefaultSkin As RadioButton
     Private rbSaveMinecraft As RadioButton
     Private rbSaveVersion As RadioButton
     Private chkAutoIsolation As CheckBox
@@ -80,25 +78,21 @@ Public Class SettingsForm
         txtMemory = AddTextBox(grpLeft, "1024", 276, 76, 62)
         AddLabel(grpLeft, "MB", 344, 82)
 
-        AddLabel(grpLeft, "启动器皮肤", 15, 134)
-        rbRandomSkin = AddRadio(grpLeft, "随机皮肤", 105, 131, True)
-        rbDefaultSkin = AddRadio(grpLeft, "默认皮肤", 225, 131, False)
-
-        AddLabel(grpLeft, "java路径", 15, 184)
+        AddLabel(grpLeft, "java路径", 15, 134)
         cmbJava = New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList,
             .FlatStyle = FlatStyle.Flat,
             .Font = UiDraw.UIFont(8.5F),
-            .Location = New Point(80, 180),
+            .Location = New Point(80, 130),
             .Size = New Size(268, 25),
             .DropDownWidth = 520
         }
         cmbJava.Items.Add(JavaRuntimeLocator.CreateAutoOption())
         cmbJava.SelectedIndex = 0
         grpLeft.Controls.Add(cmbJava)
-        btnScanJava = AddButton(grpLeft, "扫描", 355, 178, 68)
+        btnScanJava = AddButton(grpLeft, "扫描", 355, 128, 68)
         AddHandler btnScanJava.Click, AddressOf ScanJavaClicked
-        chkShowGameLog = AddCheck(grpLeft, "启动游戏时显示日志窗口", 15, 214)
+        chkShowGameLog = AddCheck(grpLeft, "启动游戏时显示日志窗口", 15, 164)
         AddHandler Shown, Async Sub(sender, e)
                               Await ScanJavaAsync(SelectedJavaPath())
                           End Sub
@@ -255,8 +249,6 @@ Public Class SettingsForm
         chkUseAccount.Checked = s.UseAccountLogin
         rbAutoMemory.Checked = s.AutoMemory
         rbManualMemory.Checked = Not s.AutoMemory
-        rbRandomSkin.Checked = s.RandomSkin
-        rbDefaultSkin.Checked = Not s.RandomSkin
         rbSaveMinecraft.Checked = Not s.SaveToVersion
         rbSaveVersion.Checked = s.SaveToVersion
         chkAutoIsolation.Checked = s.AutoVersionIsolation
@@ -530,7 +522,6 @@ Public Class SettingsForm
             .UseAccountLogin = useAccountLogin,
             .AutoMemory = rbAutoMemory.Checked,
             .MemoryMb = memory,
-            .RandomSkin = rbRandomSkin.Checked,
             .JavaPath = SelectedJavaPath(),
             .SaveToVersion = rbSaveVersion.Checked,
             .AutoVersionIsolation = chkAutoIsolation.Checked,
